@@ -33,7 +33,8 @@ export function createEmptyVault(): VaultData {
       }
     ],
     settings: {
-      theme: 'light',
+      theme: 'dark',
+      themeVersion: 2,
       privacyMode: false,
       autoLockMinutes: 10,
       monthlyIncomeEstimate: 10000,
@@ -281,7 +282,8 @@ export function createDemoVault(now = new Date()): VaultData {
       }
     ],
     settings: {
-      theme: 'light',
+      theme: 'dark',
+      themeVersion: 2,
       privacyMode: false,
       autoLockMinutes: 10,
       monthlyIncomeEstimate: 10000,

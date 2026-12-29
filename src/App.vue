@@ -79,32 +79,28 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="!store.initialized" class="min-h-screen flex items-center justify-center bg-[#f7f5f0] dark:bg-[#111312] text-stone-500 text-sm">
-    正在载入本地加密存储...
+  <div v-if="!store.initialized" class="min-h-screen flex items-center justify-center bg-[#090b10] text-slate-400 text-sm">
+    正在载入加密金库...
   </div>
 
   <UnlockView v-else-if="!store.isUnlocked" />
 
-  <div v-else class="min-h-screen flex flex-col lg:flex-row bg-[#f7f5f0] dark:bg-[#111312] text-stone-900 dark:text-stone-100">
-    <!-- 桌面端暖纸灰双层侧边栏 -->
-    <aside class="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#e5e0d5] dark:border-[#242a27] bg-[#efeCE4]/85 dark:bg-[#151817] px-4 py-6 justify-between z-30">
+  <div v-else class="min-h-screen flex flex-col lg:flex-row bg-[#f4f6fa] dark:bg-[#090b10] text-slate-900 dark:text-slate-100">
+    <!-- 桌面端黑曜石专业侧边栏 -->
+    <aside class="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200/80 dark:border-white/[0.07] bg-white dark:bg-[#0d1017] px-4 py-6 justify-between z-30">
       <div class="space-y-6">
         <div class="flex items-center gap-3 px-2">
-          <div class="w-9 h-9 rounded-xl bg-[#121f1b] dark:bg-[#f5f3ee] text-white dark:text-[#121f1b] flex items-center justify-center shadow-sm">
+          <div class="w-9 h-9 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-[#090b10] flex items-center justify-center shadow-sm">
             <ShieldCheck class="w-4 h-4" />
           </div>
           <div>
-            <div class="font-semibold text-[15px] tracking-tight leading-none">清账 Vault</div>
-            <div class="text-[11px] text-stone-500 dark:text-stone-400 mt-1">离线加密 · 个人财富</div>
+            <div class="font-semibold text-[15px] tracking-tight leading-none text-slate-900 dark:text-white">清账 Vault</div>
+            <div class="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-mono">AES-256 · OFFLINE</div>
           </div>
         </div>
 
-        <button
-          type="button"
-          class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#121f1b] hover:bg-[#1d2f29] dark:bg-brand-600 dark:hover:bg-brand-500 text-white py-2.5 px-4 text-sm font-medium shadow-sm transition"
-          @click="store.openQuickAdd()"
-        >
-          <Plus class="w-4 h-4" /> 记一笔 <span class="text-[11px] opacity-65 ml-1 font-mono">N</span>
+        <button type="button" class="fin-btn-primary w-full justify-center" @click="store.openQuickAdd()">
+          <Plus class="w-4 h-4" /> 记一笔 <span class="text-[11px] opacity-60 ml-1 font-mono">N</span>
         </button>
 
         <nav class="space-y-1">
@@ -115,82 +111,82 @@ onBeforeUnmount(() => {
             :class="[
               'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition',
               store.activeTab === item.key
-                ? 'bg-white dark:bg-[#212724] text-stone-900 dark:text-white font-semibold shadow-soft'
-                : 'text-stone-600 dark:text-stone-400 hover:bg-white/60 dark:hover:bg-[#1d2220] hover:text-stone-900 dark:hover:text-stone-200'
+                ? 'bg-slate-100 dark:bg-white/[0.09] text-slate-900 dark:text-white font-semibold'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-slate-200'
             ]"
             @click="selectTab(item.key)"
           >
             <component
               :is="item.icon"
-              :class="['w-4 h-4 shrink-0', store.activeTab === item.key ? 'text-brand-700 dark:text-brand-400' : 'opacity-75']"
+              :class="['w-4 h-4 shrink-0', store.activeTab === item.key ? 'text-brand-600 dark:text-brand-400' : 'opacity-70']"
             />
             <span>{{ item.label }}</span>
           </button>
         </nav>
       </div>
 
-      <div class="space-y-2.5 pt-4 border-t border-[#e2ddd1] dark:border-[#242a27]">
+      <div class="space-y-2.5 pt-4 border-t border-slate-100 dark:border-white/[0.07]">
         <div class="grid grid-cols-2 gap-1.5">
           <button
             type="button"
-            class="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-white/70 dark:hover:bg-[#212724] transition"
+            class="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition"
             @click="store.togglePrivacyMode()"
           >
-            <EyeOff v-if="store.vault.settings.privacyMode" class="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
+            <EyeOff v-if="store.vault.settings.privacyMode" class="w-3.5 h-3.5 text-brand-400" />
             <Eye v-else class="w-3.5 h-3.5" />
             <span>{{ store.vault.settings.privacyMode ? '已脱敏' : '脱敏' }}</span>
           </button>
           <button
             type="button"
-            class="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-white/70 dark:hover:bg-[#212724] transition"
+            class="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition"
             @click="store.toggleTheme()"
           >
-            <Sun v-if="store.vault.settings.theme === 'dark'" class="w-3.5 h-3.5" />
+            <Sun v-if="store.vault.settings.theme === 'dark'" class="w-3.5 h-3.5 text-amber-400" />
             <Moon v-else class="w-3.5 h-3.5" />
-            <span>{{ store.vault.settings.theme === 'dark' ? '浅色' : '深色' }}</span>
+            <span>{{ store.vault.settings.theme === 'dark' ? '浅色' : '深黑' }}</span>
           </button>
         </div>
 
         <button
           type="button"
-          class="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-medium text-stone-700 dark:text-stone-300 bg-white/75 dark:bg-[#1d2220] border border-[#dfd9cc] dark:border-[#2c332f] hover:bg-white dark:hover:bg-[#242a27] transition"
+          class="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.08] transition"
           @click="store.lockVault('已加密锁定')"
         >
           <Lock class="w-3.5 h-3.5" /> 锁定金库
         </button>
 
-        <div class="text-[11px] text-center text-stone-400">
-          {{ store.isSaving ? '正在加密保存...' : 'AES-256 密文已同步' }}
+        <div class="text-[11px] text-center text-slate-500 font-mono">
+          {{ store.isSaving ? 'ENCRYPTING...' : 'LOCAL VAULT SYNCED' }}
         </div>
       </div>
     </aside>
 
-    <!-- 移动端顶部栏（适配 iPhone 刘海/灵动岛安全区） -->
-    <header class="lg:hidden sticky top-0 z-30 bg-[#f7f5f0]/95 dark:bg-[#151817]/95 backdrop-blur-md border-b border-[#e5e0d5] dark:border-[#242a27] px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 flex items-center justify-between">
+    <!-- 移动端原生暗黑毛玻璃顶栏（适配 iPhone 灵动岛安全区） -->
+    <header class="lg:hidden sticky top-0 z-30 bg-white/85 dark:bg-[#090b10]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.07] px-4 pt-[calc(0.65rem+env(safe-area-inset-top))] pb-2.5 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-xl bg-[#121f1b] dark:bg-[#f5f3ee] text-white dark:text-[#121f1b] flex items-center justify-center">
+        <div class="w-7 h-7 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-[#090b10] flex items-center justify-center">
           <ShieldCheck class="w-4 h-4" />
         </div>
-        <span class="font-semibold text-sm">清账 Vault</span>
+        <span class="font-semibold text-[15px] tracking-tight text-slate-900 dark:text-white">清账 Vault</span>
       </div>
-      <div class="flex items-center gap-1">
-        <button type="button" class="p-2 rounded-xl text-stone-500 hover:bg-white/70 dark:hover:bg-[#212724]" @click="store.togglePrivacyMode()">
-          <EyeOff v-if="store.vault.settings.privacyMode" class="w-4 h-4 text-brand-700" />
+      <div class="flex items-center gap-0.5">
+        <button type="button" class="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-white/[0.06]" @click="store.togglePrivacyMode()">
+          <EyeOff v-if="store.vault.settings.privacyMode" class="w-4 h-4 text-brand-400" />
           <Eye v-else class="w-4 h-4" />
         </button>
-        <button type="button" class="p-2 rounded-xl text-stone-500 hover:bg-white/70 dark:hover:bg-[#212724]" @click="store.toggleTheme()">
-          <Sun v-if="store.vault.settings.theme === 'dark'" class="w-4 h-4" />
+        <button type="button" class="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-white/[0.06]" @click="store.toggleTheme()">
+          <Sun v-if="store.vault.settings.theme === 'dark'" class="w-4 h-4 text-amber-400" />
           <Moon v-else class="w-4 h-4" />
         </button>
-        <button type="button" class="p-2 rounded-xl text-stone-500 hover:bg-white/70 dark:hover:bg-[#212724]" @click="store.lockVault('已加密锁定')">
+        <button type="button" class="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-white/[0.06]" @click="store.lockVault('已加密锁定')">
           <Lock class="w-4 h-4" />
         </button>
       </div>
     </header>
 
-    <!-- 主内容区（更舒展的宽度与留白） -->
+    <!-- 主内容区 -->
     <main class="flex-1 lg:pl-64 pb-24 lg:pb-12">
-      <div class="max-w-6xl mx-auto px-4 sm:px-8 lg:px-10 py-6 sm:py-8">
+      <div class="max-w-6xl mx-auto px-3.5 sm:px-7 lg:px-10 py-4 sm:py-7">
         <DashboardView v-if="store.activeTab === 'dashboard'" />
         <DebtsView v-else-if="store.activeTab === 'debts'" />
         <CashflowView v-else-if="store.activeTab === 'cashflow'" />
@@ -202,43 +198,48 @@ onBeforeUnmount(() => {
       </div>
     </main>
 
-    <!-- 移动端悬浮记账按钮 -->
+    <!-- 移动端悬浮极速记账按钮 -->
     <button
       type="button"
-      class="lg:hidden fixed right-4 bottom-20 z-30 w-12 h-12 rounded-full bg-[#121f1b] dark:bg-brand-600 text-white shadow-lg flex items-center justify-center active:scale-95 transition"
+      class="lg:hidden fixed right-4 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-30 w-12 h-12 rounded-full bg-slate-900 dark:bg-white text-white dark:text-[#090b10] shadow-glow flex items-center justify-center active:scale-95 transition"
       aria-label="记一笔"
       @click="store.openQuickAdd()"
     >
-      <Plus class="w-5 h-5" />
+      <Plus class="w-5 h-5 stroke-[2.5]" />
     </button>
 
-    <!-- 移动端 5 格底部导航（适配 iPhone 全面屏底部安全区） -->
-    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#faf8f4]/95 dark:bg-[#151817]/95 backdrop-blur-md border-t border-[#e5e0d5] dark:border-[#242a27] px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] grid grid-cols-5">
+    <!-- 移动端 5 格毛玻璃原生底栏（适配 iPhone 底部安全区） -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/90 dark:bg-[#0d1017]/90 backdrop-blur-xl border-t border-slate-200/80 dark:border-white/[0.08] px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] grid grid-cols-5">
       <button
         v-for="item in primaryMobileTabs"
         :key="item.key"
         type="button"
         :class="[
-          'flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl text-[11px] transition',
-          store.activeTab === item.key ? 'text-brand-700 dark:text-brand-400 font-semibold' : 'text-stone-400'
+          'flex flex-col items-center justify-center gap-1 py-0.5 rounded-xl text-[10px] transition',
+          store.activeTab === item.key ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-400 dark:text-slate-500'
         ]"
         @click="selectTab(item.key)"
       >
-        <component :is="item.icon" class="w-4 h-4" />
+        <component
+          :is="item.icon"
+          :class="['w-[18px] h-[18px]', store.activeTab === item.key ? 'text-brand-600 dark:text-brand-400' : '']"
+        />
         <span>{{ item.short }}</span>
       </button>
 
       <button
         type="button"
         :class="[
-          'flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl text-[11px] transition',
+          'flex flex-col items-center justify-center gap-1 py-0.5 rounded-xl text-[10px] transition',
           secondaryMobileTabs.some((t) => t.key === store.activeTab) || mobileMoreOpen
-            ? 'text-brand-700 dark:text-brand-400 font-semibold'
-            : 'text-stone-400'
+            ? 'text-slate-900 dark:text-white font-semibold'
+            : 'text-slate-400 dark:text-slate-500'
         ]"
         @click="mobileMoreOpen = !mobileMoreOpen"
       >
-        <MoreHorizontal class="w-4 h-4" />
+        <MoreHorizontal
+          :class="['w-[18px] h-[18px]', secondaryMobileTabs.some((t) => t.key === store.activeTab) || mobileMoreOpen ? 'text-brand-600 dark:text-brand-400' : '']"
+        />
         <span>更多</span>
       </button>
     </nav>
@@ -247,13 +248,14 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div
         v-if="mobileMoreOpen"
-        class="lg:hidden fixed inset-0 z-40 bg-stone-950/50 flex items-end"
+        class="lg:hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-end"
         @click.self="mobileMoreOpen = false"
       >
-        <div class="w-full bg-[#faf8f4] dark:bg-[#191d1b] rounded-t-2xl border-t border-[#e5e0d5] dark:border-[#2a302d] p-5 pb-7 space-y-4">
+        <div class="w-full bg-white dark:bg-[#11151e] rounded-t-3xl border-t border-slate-200 dark:border-white/[0.1] p-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] space-y-4">
+          <div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-white/20 mx-auto"></div>
           <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold text-stone-700 dark:text-stone-200">更多模块</span>
-            <button type="button" class="p-1 text-stone-400" @click="mobileMoreOpen = false">
+            <span class="text-sm font-semibold text-slate-900 dark:text-white">更多功能</span>
+            <button type="button" class="p-1 text-slate-400" @click="mobileMoreOpen = false">
               <X class="w-4 h-4" />
             </button>
           </div>
@@ -263,10 +265,10 @@ onBeforeUnmount(() => {
               :key="item.key"
               type="button"
               :class="[
-                'flex items-center gap-2.5 px-4 py-3.5 rounded-xl border text-sm font-medium transition',
+                'flex items-center gap-2.5 px-4 py-3.5 rounded-2xl border text-sm font-medium transition',
                 store.activeTab === item.key
-                  ? 'border-brand-600 bg-white dark:bg-[#212724] text-brand-700 dark:text-brand-400'
-                  : 'border-[#e5e0d5] dark:border-[#2a302d] bg-white/80 dark:bg-[#151817] text-stone-700 dark:text-stone-300'
+                  ? 'border-brand-500 bg-brand-500/10 text-brand-600 dark:text-brand-400'
+                  : 'border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] text-slate-700 dark:text-slate-200'
               ]"
               @click="selectTab(item.key)"
             >
@@ -294,14 +296,14 @@ onBeforeUnmount(() => {
       <div
         v-if="store.toastMessage"
         :class="[
-          'fixed top-5 right-5 z-[60] max-w-sm rounded-xl px-4 py-3 text-xs font-medium shadow-lg border',
+          'fixed top-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[60] rounded-xl px-4 py-3 text-xs font-semibold shadow-2xl border backdrop-blur-xl',
           store.toastMessage.tone === 'success'
-            ? 'bg-[#121f1b] text-white border-[#223630]'
+            ? 'bg-emerald-950/95 text-emerald-200 border-emerald-500/35'
             : store.toastMessage.tone === 'warning'
-              ? 'bg-amber-700 text-white border-amber-600'
+              ? 'bg-amber-950/95 text-amber-200 border-amber-500/35'
               : store.toastMessage.tone === 'error'
-                ? 'bg-rose-700 text-white border-rose-600'
-                : 'bg-stone-900 text-white border-stone-800'
+                ? 'bg-rose-950/95 text-rose-200 border-rose-500/35'
+                : 'bg-[#161b26]/95 text-white border-white/15'
         ]"
       >
         {{ store.toastMessage.text }}

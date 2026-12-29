@@ -90,12 +90,15 @@ const salaryBarPercent = computed(() => {
 
 const projectionChartOption = computed<EChartsOption>(() => {
   const pts = plan.value.projections
-  const textColor = isDark.value ? '#a8a29e' : '#57534e'
-  const gridColor = isDark.value ? '#262c29' : '#edeae2'
+  const textColor = isDark.value ? '#94a3b8' : '#475569'
+  const gridColor = isDark.value ? 'rgba(255,255,255,0.06)' : '#f1f5f9'
 
   return {
     tooltip: {
       trigger: 'axis',
+      backgroundColor: isDark.value ? '#161b26' : '#ffffff',
+      borderColor: isDark.value ? 'rgba(255,255,255,0.1)' : '#e2e8f0',
+      textStyle: { color: isDark.value ? '#f8fafc' : '#0f172a', fontSize: 12 },
       valueFormatter: (val) => (privacy.value ? '¥****' : formatCompactCurrency(Number(val), false))
     },
     legend: {
@@ -126,8 +129,8 @@ const projectionChartOption = computed<EChartsOption>(() => {
         type: 'line',
         smooth: true,
         showSymbol: false,
-        lineStyle: { width: 2, type: 'dashed', color: '#a8a29e' },
-        itemStyle: { color: '#a8a29e' },
+        lineStyle: { width: 2, type: 'dashed', color: '#64748b' },
+        itemStyle: { color: '#64748b' },
         data: pts.map((p) => Math.round(p.baselineNetWorth))
       },
       {
@@ -135,10 +138,10 @@ const projectionChartOption = computed<EChartsOption>(() => {
         type: 'line',
         smooth: true,
         showSymbol: false,
-        lineStyle: { width: 2.5, color: isDark.value ? '#509e7e' : '#1f634a' },
-        itemStyle: { color: isDark.value ? '#509e7e' : '#1f634a' },
+        lineStyle: { width: 2.5, color: '#34d399' },
+        itemStyle: { color: '#34d399' },
         areaStyle: {
-          color: isDark.value ? 'rgba(80, 158, 126, 0.14)' : 'rgba(31, 99, 74, 0.08)'
+          color: 'rgba(52, 211, 153, 0.12)'
         },
         data: pts.map((p) => Math.round(p.disciplinedNetWorth))
       }
@@ -218,20 +221,20 @@ function addMilestone() {
     <!-- 页头 + 双视角切换 -->
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-stone-900 dark:text-white">人生与职业规划</h1>
-        <p class="text-sm text-stone-500 dark:text-stone-400 mt-1">
+        <h1 class="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">人生与职业规划</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
           节流有天花板，开源靠职业跃迁——用真实债务倒推目标薪资，再用职业成长带动 30 年人生翻盘
         </p>
       </div>
 
-      <div class="inline-flex p-1 rounded-xl bg-[#ebe7dd] dark:bg-[#1a1f1d] gap-1 self-start sm:self-auto">
+      <div class="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-white/[0.06] gap-1 self-start sm:self-auto">
         <button
           type="button"
           :class="[
             'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition',
             activeSubTab === 'career'
-              ? 'bg-white dark:bg-[#252c28] text-stone-900 dark:text-white shadow-sm'
-              : 'text-stone-600 dark:text-stone-400'
+              ? 'bg-white dark:bg-[#1b2230] text-slate-900 dark:text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400'
           ]"
           @click="activeSubTab = 'career'"
         >
@@ -242,8 +245,8 @@ function addMilestone() {
           :class="[
             'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition',
             activeSubTab === 'life'
-              ? 'bg-white dark:bg-[#252c28] text-stone-900 dark:text-white shadow-sm'
-              : 'text-stone-600 dark:text-stone-400'
+              ? 'bg-white dark:bg-[#1b2230] text-slate-900 dark:text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400'
           ]"
           @click="activeSubTab = 'life'"
         >
@@ -258,10 +261,10 @@ function addMilestone() {
       <section class="fin-card p-6 space-y-5">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div class="text-xs font-medium text-stone-500">以终为始 · 由当前负债与刚需反推</div>
-            <h2 class="text-lg font-semibold text-stone-900 dark:text-white mt-0.5">你的三道职业收入安全线</h2>
+            <div class="text-xs font-medium text-slate-500">以终为始 · 由当前负债与刚需反推</div>
+            <h2 class="text-lg font-semibold text-slate-900 dark:text-white mt-0.5">你的三道职业收入安全线</h2>
           </div>
-          <div class="text-sm text-stone-600 dark:text-stone-300">
+          <div class="text-sm text-slate-600 dark:text-slate-300">
             达成目标月薪后，预计可提前
             <strong class="text-brand-700 dark:text-brand-400 num text-base">{{ cr.monthsSavedIfTargetReached }} 个月</strong>
             彻底清零债务
@@ -270,45 +273,45 @@ function addMilestone() {
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div class="fin-card-muted p-4 space-y-1">
-            <div class="text-xs text-stone-500">① 止血底线薪资（刚需 + 全部月供）</div>
-            <div class="text-xl font-semibold num text-stone-900 dark:text-white">
-              {{ formatCurrency(cr.survivalSalaryLine, privacy) }}<span class="text-xs font-normal text-stone-400">/月</span>
+            <div class="text-xs text-slate-500">① 止血底线薪资（刚需 + 全部月供）</div>
+            <div class="text-xl font-semibold num text-slate-900 dark:text-white">
+              {{ formatCurrency(cr.survivalSalaryLine, privacy) }}<span class="text-xs font-normal text-slate-400">/月</span>
             </div>
-            <div class="text-xs text-stone-500">低于此线极易陷入以贷养贷</div>
+            <div class="text-xs text-slate-500">低于此线极易陷入以贷养贷</div>
           </div>
 
           <div class="fin-card-muted p-4 space-y-1 border-brand-600/30">
             <div class="text-xs text-brand-700 dark:text-brand-400 font-medium">② 舒适偿债薪资（偿债比压至 40%）</div>
             <div class="text-xl font-semibold num text-brand-700 dark:text-brand-400">
-              {{ formatCurrency(cr.comfortSalaryLine, privacy) }}<span class="text-xs font-normal text-stone-400">/月</span>
+              {{ formatCurrency(cr.comfortSalaryLine, privacy) }}<span class="text-xs font-normal text-slate-400">/月</span>
             </div>
-            <div class="text-xs text-stone-500">
+            <div class="text-xs text-slate-500">
               {{ cr.gapToComfort > 0 ? `当前月薪还差 ¥${cr.gapToComfort.toLocaleString('zh-CN')}` : '当前月薪已达标' }}
             </div>
           </div>
 
           <div class="fin-card-muted p-4 space-y-1">
-            <div class="text-xs text-stone-500">③ 加速翻盘薪资（偿债 + 月存 3000）</div>
-            <div class="text-xl font-semibold num text-stone-900 dark:text-white">
-              {{ formatCurrency(cr.acceleratorSalaryLine, privacy) }}<span class="text-xs font-normal text-stone-400">/月</span>
+            <div class="text-xs text-slate-500">③ 加速翻盘薪资（偿债 + 月存 3000）</div>
+            <div class="text-xl font-semibold num text-slate-900 dark:text-white">
+              {{ formatCurrency(cr.acceleratorSalaryLine, privacy) }}<span class="text-xs font-normal text-slate-400">/月</span>
             </div>
-            <div class="text-xs text-stone-500">同步清债并建立择业底气</div>
+            <div class="text-xs text-slate-500">同步清债并建立择业底气</div>
           </div>
         </div>
 
         <!-- 薪资现状 vs 目标进度对比条 -->
         <div class="space-y-2.5 pt-2">
-          <div class="flex items-center justify-between text-xs text-stone-500">
-            <span>当前月薪 <strong class="text-stone-900 dark:text-white num">{{ formatCurrency(career.currentMonthlySalary, privacy) }}</strong></span>
+          <div class="flex items-center justify-between text-xs text-slate-500">
+            <span>当前月薪 <strong class="text-slate-900 dark:text-white num">{{ formatCurrency(career.currentMonthlySalary, privacy) }}</strong></span>
             <span>目标月薪 <strong class="text-brand-700 dark:text-brand-400 num">{{ formatCurrency(career.targetMonthlySalary, privacy) }}</strong>（计划 {{ career.targetMonthsToReach }} 个月内）</span>
           </div>
-          <div class="relative h-3 rounded-full bg-[#ebe7dd] dark:bg-[#252b28] overflow-hidden">
+          <div class="relative h-3 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
             <div
               class="absolute inset-y-0 left-0 bg-brand-600/25 rounded-full transition-all"
               :style="{ width: `${salaryBarPercent.target}%` }"
             ></div>
             <div
-              class="absolute inset-y-0 left-0 bg-[#121f1b] dark:bg-brand-500 rounded-full transition-all"
+              class="absolute inset-y-0 left-0 bg-slate-900 dark:bg-brand-500 rounded-full transition-all"
               :style="{ width: `${salaryBarPercent.current}%` }"
             ></div>
           </div>
@@ -337,11 +340,11 @@ function addMilestone() {
       <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <!-- 职业定位与能力盘点 -->
         <div class="xl:col-span-5 fin-card p-6 space-y-5">
-          <h3 class="text-base font-semibold text-stone-900 dark:text-white">职业档案与能力盘点</h3>
+          <h3 class="text-base font-semibold text-slate-900 dark:text-white">职业档案与能力盘点</h3>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm">
             <div class="sm:col-span-2">
-              <label class="block text-xs font-medium text-stone-500 mb-1">当前岗位 / 行业</label>
+              <label class="block text-xs font-medium text-slate-500 mb-1">当前岗位 / 行业</label>
               <input
                 :value="career.currentRole"
                 type="text"
@@ -350,7 +353,7 @@ function addMilestone() {
               />
             </div>
             <div>
-              <label class="block text-xs font-medium text-stone-500 mb-1">当前税后月薪（元）</label>
+              <label class="block text-xs font-medium text-slate-500 mb-1">当前税后月薪（元）</label>
               <input
                 :value="career.currentMonthlySalary"
                 type="number"
@@ -360,7 +363,7 @@ function addMilestone() {
               />
             </div>
             <div>
-              <label class="block text-xs font-medium text-stone-500 mb-1">工作年限（年）</label>
+              <label class="block text-xs font-medium text-slate-500 mb-1">工作年限（年）</label>
               <input
                 :value="career.yearsExperience"
                 type="number"
@@ -371,7 +374,7 @@ function addMilestone() {
               />
             </div>
             <div class="sm:col-span-2">
-              <label class="block text-xs font-medium text-stone-500 mb-1">下一阶段目标岗位 / 转型方向</label>
+              <label class="block text-xs font-medium text-slate-500 mb-1">下一阶段目标岗位 / 转型方向</label>
               <input
                 :value="career.targetRole"
                 type="text"
@@ -380,7 +383,7 @@ function addMilestone() {
               />
             </div>
             <div>
-              <label class="block text-xs font-medium text-stone-500 mb-1">目标税后月薪（元）</label>
+              <label class="block text-xs font-medium text-slate-500 mb-1">目标税后月薪（元）</label>
               <input
                 :value="career.targetMonthlySalary"
                 type="number"
@@ -390,7 +393,7 @@ function addMilestone() {
               />
             </div>
             <div>
-              <label class="block text-xs font-medium text-stone-500 mb-1">计划达成周期（月）</label>
+              <label class="block text-xs font-medium text-slate-500 mb-1">计划达成周期（月）</label>
               <input
                 :value="career.targetMonthsToReach"
                 type="number"
@@ -403,8 +406,8 @@ function addMilestone() {
           </div>
 
           <!-- 已有核心技能 -->
-          <div class="space-y-2 pt-2 border-t border-[#edeae2] dark:border-[#262c29]">
-            <label class="block text-xs font-medium text-stone-500">已具备的核心技能（能赚钱的筹码）</label>
+          <div class="space-y-2 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+            <label class="block text-xs font-medium text-slate-500">已具备的核心技能（能赚钱的筹码）</label>
             <div class="flex flex-wrap gap-1.5">
               <span
                 v-for="sk in career.coreSkills"
@@ -431,7 +434,7 @@ function addMilestone() {
 
           <!-- 待补齐关键短板 -->
           <div class="space-y-2">
-            <label class="block text-xs font-medium text-stone-500">待补齐的高薪短板（目标岗位刚需）</label>
+            <label class="block text-xs font-medium text-slate-500">待补齐的高薪短板（目标岗位刚需）</label>
             <div class="flex flex-wrap gap-1.5">
               <span
                 v-for="sk in career.gapSkills"
@@ -462,8 +465,8 @@ function addMilestone() {
           <div class="fin-card p-6 space-y-4">
             <div class="flex items-center justify-between gap-3">
               <div>
-                <h3 class="text-base font-semibold text-stone-900 dark:text-white">职业跃迁行动清单</h3>
-                <p class="text-xs text-stone-500 mt-0.5">
+                <h3 class="text-base font-semibold text-slate-900 dark:text-white">职业跃迁行动清单</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
                   已完成 {{ cr.completedActions }} / {{ cr.totalActions }} 项（完成度 {{ cr.actionCompletionRate }}%）
                 </p>
               </div>
@@ -472,7 +475,7 @@ function addMilestone() {
               </button>
             </div>
 
-            <div class="h-1.5 rounded-full bg-[#efeCE4] dark:bg-[#262c29] overflow-hidden">
+            <div class="h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
               <div class="h-full rounded-full bg-brand-600 transition-all" :style="{ width: `${cr.actionCompletionRate}%` }"></div>
             </div>
 
@@ -494,7 +497,7 @@ function addMilestone() {
               </div>
             </div>
 
-            <div class="divide-y divide-[#edeae2] dark:divide-[#262c29]">
+            <div class="divide-y divide-slate-100 dark:divide-white/[0.06]">
               <div
                 v-for="act in career.actions"
                 :key="act.id"
@@ -506,22 +509,22 @@ function addMilestone() {
                   @click="store.toggleCareerAction(act.id)"
                 >
                   <CheckSquare v-if="act.done" class="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0 mt-0.5" />
-                  <Square v-else class="w-5 h-5 text-stone-400 shrink-0 mt-0.5" />
+                  <Square v-else class="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
                   <div class="space-y-1 min-w-0">
-                    <div :class="['text-sm font-medium', act.done ? 'line-through text-stone-400' : 'text-stone-900 dark:text-white']">
+                    <div :class="['text-sm font-medium', act.done ? 'line-through text-slate-400' : 'text-slate-900 dark:text-white']">
                       {{ act.title }}
                     </div>
-                    <div class="flex items-center gap-2 flex-wrap text-xs text-stone-500">
-                      <span class="px-2 py-0.5 rounded bg-[#f3f0e8] dark:bg-[#242a27] text-stone-600 dark:text-stone-300">{{ actionCategoryLabels[act.category] }}</span>
+                    <div class="flex items-center gap-2 flex-wrap text-xs text-slate-500">
+                      <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300">{{ actionCategoryLabels[act.category] }}</span>
                       <span>{{ horizonLabels[act.horizon] }}</span>
                       <span v-if="act.expectedMonthlyGain" class="text-brand-700 dark:text-brand-400 font-medium num">
                         预期 +¥{{ act.expectedMonthlyGain.toLocaleString('zh-CN') }}/月
                       </span>
                     </div>
-                    <p v-if="act.note" class="text-xs text-stone-400">{{ act.note }}</p>
+                    <p v-if="act.note" class="text-xs text-slate-400">{{ act.note }}</p>
                   </div>
                 </button>
-                <button type="button" class="p-1.5 text-stone-400 hover:text-rose-600 shrink-0" @click="store.deleteCareerAction(act.id)">
+                <button type="button" class="p-1.5 text-slate-400 hover:text-rose-600 shrink-0" @click="store.deleteCareerAction(act.id)">
                   <Trash2 class="w-4 h-4" />
                 </button>
               </div>
@@ -531,12 +534,12 @@ function addMilestone() {
           <!-- 私密职业复盘本 -->
           <div class="fin-card p-6 space-y-4">
             <div class="flex items-center justify-between">
-              <h3 class="text-base font-semibold text-stone-900 dark:text-white">个人职业复盘本</h3>
-              <span class="text-xs text-stone-400">仅本机 AES-256 加密保存</span>
+              <h3 class="text-base font-semibold text-slate-900 dark:text-white">个人职业复盘本</h3>
+              <span class="text-xs text-slate-400">仅本机 AES-256 加密保存</span>
             </div>
             <div class="grid grid-cols-1 gap-3.5 text-sm">
               <div>
-                <label class="block text-xs font-medium text-stone-500 mb-1">我的真实优势（别人替代不了我的地方）</label>
+                <label class="block text-xs font-medium text-slate-500 mb-1">我的真实优势（别人替代不了我的地方）</label>
                 <textarea
                   :value="career.strengthsNote"
                   rows="2"
@@ -545,7 +548,7 @@ function addMilestone() {
                 ></textarea>
               </div>
               <div>
-                <label class="block text-xs font-medium text-stone-500 mb-1">当前最大的职业卡点（诚实面对）</label>
+                <label class="block text-xs font-medium text-slate-500 mb-1">当前最大的职业卡点（诚实面对）</label>
                 <textarea
                   :value="career.bottleneckNote"
                   rows="2"
@@ -554,7 +557,7 @@ function addMilestone() {
                 ></textarea>
               </div>
               <div>
-                <label class="block text-xs font-medium text-stone-500 mb-1">未来 1 年的职业底线（绝不碰的坑）</label>
+                <label class="block text-xs font-medium text-slate-500 mb-1">未来 1 年的职业底线（绝不碰的坑）</label>
                 <textarea
                   :value="career.boundaryNote"
                   rows="2"
@@ -573,13 +576,13 @@ function addMilestone() {
       <div class="fin-card p-6 space-y-5">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div class="text-xs font-medium text-stone-500">当前所处财务周期</div>
-            <div class="text-xl font-semibold text-stone-900 dark:text-white mt-0.5">{{ plan.stage.name }}</div>
-            <p class="text-sm text-stone-600 dark:text-stone-400 mt-1 max-w-2xl leading-relaxed">{{ plan.stage.summary }}</p>
+            <div class="text-xs font-medium text-slate-500">当前所处财务周期</div>
+            <div class="text-xl font-semibold text-slate-900 dark:text-white mt-0.5">{{ plan.stage.name }}</div>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1 max-w-2xl leading-relaxed">{{ plan.stage.summary }}</p>
           </div>
           <div class="fin-card-muted px-5 py-3.5 text-right shrink-0">
-            <div class="text-xs text-stone-500">距「{{ plan.stage.nextStageName }}」</div>
-            <div class="text-xl font-semibold num text-stone-900 dark:text-white mt-0.5">
+            <div class="text-xs text-slate-500">距「{{ plan.stage.nextStageName }}」</div>
+            <div class="text-xl font-semibold num text-slate-900 dark:text-white mt-0.5">
               {{ plan.stage.gapToNextStage > 0 ? formatCurrency(plan.stage.gapToNextStage, privacy) : '已达成' }}
             </div>
           </div>
@@ -590,34 +593,34 @@ function addMilestone() {
             <div
               :class="[
                 'h-2 rounded-full transition-all',
-                idx + 1 < plan.stage.index ? 'bg-brand-600' : idx + 1 === plan.stage.index ? 'bg-[#121f1b] dark:bg-brand-400' : 'bg-[#e9e5dc] dark:bg-[#262c29]'
+                idx + 1 < plan.stage.index ? 'bg-brand-600' : idx + 1 === plan.stage.index ? 'bg-slate-900 dark:bg-brand-400' : 'bg-slate-200 dark:bg-white/[0.08]'
               ]"
             ></div>
-            <div :class="['text-xs truncate', idx + 1 === plan.stage.index ? 'font-semibold text-stone-900 dark:text-white' : 'text-stone-400']">
+            <div :class="['text-xs truncate', idx + 1 === plan.stage.index ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-400']">
               {{ idx + 1 }}. {{ label }}
             </div>
           </div>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-[#edeae2] dark:border-[#262c29]">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-slate-100 dark:border-white/[0.06]">
           <div>
-            <div class="text-xs text-stone-500">当前净资产</div>
+            <div class="text-xs text-slate-500">当前净资产</div>
             <div :class="['text-lg font-semibold num mt-0.5', plan.currentNetWorth < 0 ? 'text-rose-700 dark:text-rose-400' : 'text-brand-700 dark:text-brand-400']">
               {{ formatCurrency(plan.currentNetWorth, privacy) }}
             </div>
           </div>
           <div>
-            <div class="text-xs text-stone-500">6 个月应急金标准</div>
-            <div class="text-lg font-semibold num text-stone-900 dark:text-white mt-0.5">{{ formatCurrency(plan.emergencyFundTarget, privacy) }}</div>
+            <div class="text-xs text-slate-500">6 个月应急金标准</div>
+            <div class="text-lg font-semibold num text-slate-900 dark:text-white mt-0.5">{{ formatCurrency(plan.emergencyFundTarget, privacy) }}</div>
           </div>
           <div>
-            <div class="text-xs text-stone-500">预计清零负债年龄</div>
-            <div class="text-lg font-semibold num text-stone-900 dark:text-white mt-0.5">
+            <div class="text-xs text-slate-500">预计清零负债年龄</div>
+            <div class="text-lg font-semibold num text-slate-900 dark:text-white mt-0.5">
               {{ plan.totalDebt > 0 ? `${plan.debtFreeAgeDisciplined} 岁` : '已无负债' }}
             </div>
           </div>
           <div>
-            <div class="text-xs text-stone-500">10 年后职业跃迁+自律净差额</div>
+            <div class="text-xs text-slate-500">10 年后职业跃迁+自律净差额</div>
             <div class="text-lg font-semibold num text-brand-700 dark:text-brand-400 mt-0.5">
               +{{ formatCompactCurrency(Math.max(0, plan.tenYearDiff), privacy) }}
             </div>
@@ -631,15 +634,15 @@ function addMilestone() {
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <TrendingUp class="w-4 h-4 text-brand-700 dark:text-brand-400" />
-              <h2 class="text-base font-semibold text-stone-900 dark:text-white">未来 30 年净资产推演（已联动职业目标薪资）</h2>
+              <h2 class="text-base font-semibold text-slate-900 dark:text-white">未来 30 年净资产推演（已联动职业目标薪资）</h2>
             </div>
           </div>
           <EChartBox :option="projectionChartOption" height="300px" />
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-3 border-t border-[#edeae2] dark:border-[#262c29]">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-3 border-t border-slate-100 dark:border-white/[0.06]">
             <div class="space-y-1.5">
               <div class="flex items-center justify-between text-xs">
-                <span class="text-stone-600 dark:text-stone-400">副业 / 额外月增收</span>
-                <span class="font-semibold num text-stone-900 dark:text-white">+¥{{ profile.sideIncomeMonthly }}/月</span>
+                <span class="text-slate-600 dark:text-slate-400">副业 / 额外月增收</span>
+                <span class="font-semibold num text-slate-900 dark:text-white">+¥{{ profile.sideIncomeMonthly }}/月</span>
               </div>
               <input
                 :value="profile.sideIncomeMonthly"
@@ -653,8 +656,8 @@ function addMilestone() {
             </div>
             <div class="space-y-1.5">
               <div class="flex items-center justify-between text-xs">
-                <span class="text-stone-600 dark:text-stone-400">每月压缩非必要消费</span>
-                <span class="font-semibold num text-stone-900 dark:text-white">-¥{{ profile.monthlySpendCut }}/月</span>
+                <span class="text-slate-600 dark:text-slate-400">每月压缩非必要消费</span>
+                <span class="font-semibold num text-slate-900 dark:text-white">-¥{{ profile.monthlySpendCut }}/月</span>
               </div>
               <input
                 :value="profile.monthlySpendCut"
@@ -670,31 +673,31 @@ function addMilestone() {
         </div>
 
         <div class="xl:col-span-4 fin-card p-6 space-y-4">
-          <h2 class="text-base font-semibold text-stone-900 dark:text-white">人生推演参数</h2>
+          <h2 class="text-base font-semibold text-slate-900 dark:text-white">人生推演参数</h2>
           <div class="grid grid-cols-2 gap-3.5 text-sm">
             <div>
-              <label class="block text-xs text-stone-500 mb-1">当前年龄</label>
+              <label class="block text-xs text-slate-500 mb-1">当前年龄</label>
               <input :value="profile.currentAge" type="number" min="18" max="65" class="fin-input num" @change="updateLifeNum('currentAge', ($event.target as HTMLInputElement).value)" />
             </div>
             <div>
-              <label class="block text-xs text-stone-500 mb-1">期望自由年龄</label>
+              <label class="block text-xs text-slate-500 mb-1">期望自由年龄</label>
               <input :value="profile.targetFreedomAge" type="number" min="30" max="75" class="fin-input num" @change="updateLifeNum('targetFreedomAge', ($event.target as HTMLInputElement).value)" />
             </div>
             <div class="col-span-2">
-              <label class="block text-xs text-stone-500 mb-1">每月刚需生活底线（元）</label>
+              <label class="block text-xs text-slate-500 mb-1">每月刚需生活底线（元）</label>
               <input :value="profile.monthlyEssentialCost" type="number" step="200" class="fin-input num" @change="updateLifeNum('monthlyEssentialCost', ($event.target as HTMLInputElement).value)" />
             </div>
             <div>
-              <label class="block text-xs text-stone-500 mb-1">预期年涨薪 (%)</label>
+              <label class="block text-xs text-slate-500 mb-1">预期年涨薪 (%)</label>
               <input :value="profile.expectedSalaryGrowth" type="number" step="0.5" class="fin-input num" @change="updateLifeNum('expectedSalaryGrowth', ($event.target as HTMLInputElement).value)" />
             </div>
             <div>
-              <label class="block text-xs text-stone-500 mb-1">保守理财年化 (%)</label>
+              <label class="block text-xs text-slate-500 mb-1">保守理财年化 (%)</label>
               <input :value="profile.expectedInvestReturn" type="number" step="0.5" class="fin-input num" @change="updateLifeNum('expectedInvestReturn', ($event.target as HTMLInputElement).value)" />
             </div>
           </div>
-          <div class="fin-card-muted p-3.5 text-xs text-stone-500 leading-relaxed">
-            基础财务自主参考线（25 倍年刚需）：<strong class="text-stone-900 dark:text-white num">{{ formatCompactCurrency(plan.freedomNumber, privacy) }}</strong>
+          <div class="fin-card-muted p-3.5 text-xs text-slate-500 leading-relaxed">
+            基础财务自主参考线（25 倍年刚需）：<strong class="text-slate-900 dark:text-white num">{{ formatCompactCurrency(plan.freedomNumber, privacy) }}</strong>
           </div>
         </div>
       </div>
@@ -704,7 +707,7 @@ function addMilestone() {
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <Flag class="w-4 h-4 text-brand-700 dark:text-brand-400" />
-            <h2 class="text-base font-semibold text-stone-900 dark:text-white">人生重大目标与可行性体检</h2>
+            <h2 class="text-base font-semibold text-slate-900 dark:text-white">人生重大目标与可行性体检</h2>
           </div>
           <button type="button" class="fin-btn-secondary text-xs !py-2" @click="showMilestoneForm = !showMilestoneForm">
             <Plus class="w-3.5 h-3.5" /> 添加目标
@@ -731,22 +734,22 @@ function addMilestone() {
           </div>
         </div>
 
-        <div class="divide-y divide-[#edeae2] dark:divide-[#262c29]">
+        <div class="divide-y divide-slate-100 dark:divide-white/[0.06]">
           <div
             v-for="ev in plan.milestoneEvaluations"
             :key="ev.milestone.id"
             class="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div class="flex items-start gap-3.5">
-              <div class="w-12 h-11 rounded-xl bg-[#f3f0e8] dark:bg-[#242a27] text-stone-800 dark:text-stone-200 flex flex-col items-center justify-center shrink-0">
-                <span class="text-[10px] text-stone-400">{{ ev.yearsAway }}年后</span>
+              <div class="w-12 h-11 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-slate-800 dark:text-slate-200 flex flex-col items-center justify-center shrink-0">
+                <span class="text-[10px] text-slate-400">{{ ev.yearsAway }}年后</span>
                 <span class="text-xs font-semibold num">{{ ev.milestone.targetAge }}岁</span>
               </div>
               <div>
-                <div class="text-sm font-semibold text-stone-900 dark:text-white">{{ ev.milestone.title }}</div>
-                <div class="text-xs text-stone-500 mt-0.5 num">
+                <div class="text-sm font-semibold text-slate-900 dark:text-white">{{ ev.milestone.title }}</div>
+                <div class="text-xs text-slate-500 mt-0.5 num">
                   目标 {{ formatCompactCurrency(ev.milestone.targetAmount, privacy) }} · 届时预计净资产
-                  <strong class="text-stone-800 dark:text-stone-200">{{ formatCompactCurrency(ev.projectedDisciplinedNetWorth, privacy) }}</strong>
+                  <strong class="text-slate-800 dark:text-slate-200">{{ formatCompactCurrency(ev.projectedDisciplinedNetWorth, privacy) }}</strong>
                 </div>
                 <div v-if="ev.shortfallAmount > 0" class="text-xs text-rose-600 dark:text-rose-400 mt-0.5 num">
                   存在缺口 {{ formatCompactCurrency(ev.shortfallAmount, privacy) }}，需额外开源/节流约 ¥{{ ev.extraMonthlyNeeded }}/月
@@ -763,7 +766,7 @@ function addMilestone() {
               <span v-else class="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
                 <AlertTriangle class="w-4 h-4" /> 存在资金缺口
               </span>
-              <button type="button" class="p-1.5 text-stone-400 hover:text-rose-600" @click="store.deleteLifeMilestone(ev.milestone.id)">
+              <button type="button" class="p-1.5 text-slate-400 hover:text-rose-600" @click="store.deleteLifeMilestone(ev.milestone.id)">
                 <Trash2 class="w-4 h-4" />
               </button>
             </div>
@@ -775,10 +778,10 @@ function addMilestone() {
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div v-for="phase in plan.roadmap" :key="phase.horizon" class="fin-card p-6 space-y-3">
           <div>
-            <div class="text-xs font-medium text-stone-400">{{ phase.horizon }}</div>
-            <h3 class="text-sm font-semibold text-stone-900 dark:text-white mt-1">{{ phase.title }}</h3>
+            <div class="text-xs font-medium text-slate-400">{{ phase.horizon }}</div>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white mt-1">{{ phase.title }}</h3>
           </div>
-          <ul class="space-y-2 text-xs text-stone-600 dark:text-stone-300 leading-relaxed list-disc pl-4">
+          <ul class="space-y-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed list-disc pl-4">
             <li v-for="(pt, i) in phase.points" :key="i">{{ pt }}</li>
           </ul>
         </div>

@@ -198,7 +198,7 @@ function handleSubmit() {
       @click.self="store.quickAddModalOpen = false"
     >
       <div
-        class="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+        class="w-full sm:max-w-lg bg-white dark:bg-[#11151e] rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-white/[0.1] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
       >
         <!-- Header -->
         <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">

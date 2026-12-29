@@ -478,10 +478,10 @@ function progressPercent(debt: DebtItem): number {
     <Teleport to="body">
       <div
         v-if="editorOpen"
-        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-stone-950/55 backdrop-blur-sm p-0 sm:p-6"
+        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-6"
         @click.self="editorOpen = false"
       >
-        <div class="w-full sm:max-w-2xl bg-white dark:bg-[#191d1b] rounded-t-2xl sm:rounded-2xl border border-[#e7e3da] dark:border-[#2a302d] shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
+        <div class="w-full sm:max-w-2xl bg-white dark:bg-[#11151e] rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-white/[0.1] shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
           <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
             <h3 class="text-base font-bold">{{ form.id ? '编辑债务信息' : '录入新的负债平台' }}</h3>
             <button type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" @click="editorOpen = false">
@@ -620,24 +620,24 @@ function progressPercent(debt: DebtItem): number {
     <Teleport to="body">
       <div
         v-if="batchOpen"
-        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-stone-950/55 backdrop-blur-sm p-0 sm:p-6"
+        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-6"
         @click.self="batchOpen = false"
       >
-        <div class="w-full sm:max-w-2xl bg-white dark:bg-[#191d1b] rounded-t-2xl sm:rounded-2xl border border-[#e7e3da] dark:border-[#2a302d] shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
-          <div class="flex items-center justify-between px-6 py-4 border-b border-[#edeae2] dark:border-[#262c29]">
+        <div class="w-full sm:max-w-2xl bg-white dark:bg-[#11151e] rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-white/[0.1] shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
+          <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/[0.08]">
             <div>
-              <h3 class="text-base font-semibold text-stone-900 dark:text-white">批量粘贴导入债务</h3>
-              <p class="text-xs text-stone-500 mt-0.5">直接粘贴整理好的 JSON 债务数据，实时核对后一键加密入库</p>
+              <h3 class="text-base font-semibold text-slate-900 dark:text-white">批量粘贴导入债务</h3>
+              <p class="text-xs text-slate-400 mt-0.5">直接粘贴整理好的 JSON 债务数据，实时核对后一键加密入库</p>
             </div>
-            <button type="button" class="p-1.5 rounded-lg text-stone-400 hover:bg-[#f3f0e8] dark:hover:bg-[#252b28]" @click="batchOpen = false">
+            <button type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-white/[0.06]" @click="batchOpen = false">
               <X class="w-5 h-5" />
             </button>
           </div>
 
           <div class="p-6 overflow-y-auto space-y-4">
             <div class="flex items-center justify-between">
-              <label class="text-xs font-medium text-stone-600 dark:text-stone-300">粘贴债务数据（支持直接复制代码块）</label>
-              <button type="button" class="inline-flex items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-400 hover:underline" @click="pasteBatchFromClipboard">
+              <label class="text-xs font-medium text-slate-600 dark:text-slate-300">粘贴债务数据（支持直接复制代码块）</label>
+              <button type="button" class="inline-flex items-center gap-1 text-xs font-medium text-brand-500 dark:text-brand-400 hover:underline" @click="pasteBatchFromClipboard">
                 <ClipboardPaste class="w-3.5 h-3.5" /> 从剪贴板粘贴
               </button>
             </div>
@@ -649,47 +649,47 @@ function progressPercent(debt: DebtItem): number {
               class="fin-input font-mono text-xs leading-relaxed"
             ></textarea>
 
-            <div v-if="batchError" class="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+            <div v-if="batchError" class="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-300">
               {{ batchError }}
             </div>
 
-            <label class="flex items-center gap-2 text-xs text-stone-600 dark:text-stone-300 cursor-pointer">
-              <input v-model="skipDuplicateNames" type="checkbox" class="rounded text-brand-700" />
+            <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input v-model="skipDuplicateNames" type="checkbox" class="rounded text-brand-500" />
               <span>自动跳过与当前台账同名的债务（防止重复导入）</span>
             </label>
 
             <!-- 实时解析预览 -->
             <div v-if="parsedBatchDebts.length > 0" class="space-y-2">
-              <div class="text-xs font-semibold text-stone-500">
+              <div class="text-xs font-semibold text-slate-400">
                 识别到 {{ parsedBatchDebts.length }} 笔，本次将导入 {{ importableBatchDebts.length }} 笔：
               </div>
-              <div class="divide-y divide-[#edeae2] dark:divide-[#262c29] rounded-xl border border-[#e7e3da] dark:border-[#2a302d] overflow-hidden">
+              <div class="divide-y divide-slate-100 dark:divide-white/[0.07] rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden">
                 <div
                   v-for="(d, idx) in parsedBatchDebts"
                   :key="idx"
-                  :class="['px-4 py-3 flex items-center justify-between gap-3 text-xs', skipDuplicateNames && d.isDupName ? 'opacity-45 bg-[#f7f5f0] dark:bg-[#141816]' : '']"
+                  :class="['px-4 py-3 flex items-center justify-between gap-3 text-xs', skipDuplicateNames && d.isDupName ? 'opacity-45 bg-slate-50 dark:bg-[#0d1017]' : '']"
                 >
                   <div class="min-w-0">
-                    <div class="font-semibold text-stone-900 dark:text-white flex items-center gap-2">
+                    <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                       <span>{{ d.name }}</span>
-                      <span v-if="d.isDupName" class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px]">
+                      <span v-if="d.isDupName" class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[10px]">
                         台账已有同名
                       </span>
                     </div>
-                    <div class="text-stone-500 mt-0.5 num">
+                    <div class="text-slate-400 mt-0.5 num">
                       {{ d.platform }} · 年化 {{ d.apr }}% · 每月 {{ d.dueDay }} 日 · {{ d.totalPeriods }} 期
                     </div>
                   </div>
                   <div class="text-right shrink-0 num">
-                    <div class="font-semibold text-stone-900 dark:text-white">剩 ¥{{ d.remainingPrincipal.toLocaleString('zh-CN') }}</div>
-                    <div class="text-stone-500">月供 ¥{{ d.monthlyPayment.toLocaleString('zh-CN') }}</div>
+                    <div class="font-semibold text-slate-900 dark:text-white">剩 ¥{{ d.remainingPrincipal.toLocaleString('zh-CN') }}</div>
+                    <div class="text-slate-400">月供 ¥{{ d.monthlyPayment.toLocaleString('zh-CN') }}</div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div class="px-6 py-4 border-t border-[#edeae2] dark:border-[#262c29] flex justify-end gap-2.5 bg-[#faf8f4] dark:bg-[#151817]">
+          <div class="px-6 py-4 border-t border-slate-100 dark:border-white/[0.08] flex justify-end gap-2.5 bg-slate-50 dark:bg-[#0d1017]">
             <button type="button" class="fin-btn-secondary" @click="batchOpen = false">取消</button>
             <button
               type="button"

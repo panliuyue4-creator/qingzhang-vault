@@ -37,13 +37,19 @@ function normalizeVaultData(raw: VaultData): VaultData {
   const empty = createEmptyVault()
   const defaultLife = createDefaultLifeProfile()
   const defaultCareer = createDefaultCareerProfile()
+  const mergedSettings = {
+    ...empty.settings,
+    ...(raw.settings ?? {})
+  }
+  // 首次升级到黑曜石 Pro 暗黑风时，自动切换至深黑主题（之后尊重用户手动切换）
+  if (!mergedSettings.themeVersion || mergedSettings.themeVersion < 2) {
+    mergedSettings.theme = 'dark'
+    mergedSettings.themeVersion = 2
+  }
   return {
     ...empty,
     ...raw,
-    settings: {
-      ...empty.settings,
-      ...(raw.settings ?? {})
-    },
+    settings: mergedSettings,
     coolingOffItems: Array.isArray(raw.coolingOffItems) ? raw.coolingOffItems : [],
     paydayChecklists: raw.paydayChecklists && typeof raw.paydayChecklists === 'object' ? raw.paydayChecklists : {},
     disciplineCheckins: Array.isArray(raw.disciplineCheckins) ? raw.disciplineCheckins : [],

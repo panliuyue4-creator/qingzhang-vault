@@ -102,6 +102,7 @@ export interface BankImportTemplate {
 
 export interface VaultSettings {
   theme: 'light' | 'dark'
+  themeVersion?: number
   privacyMode: boolean         // 一键脱敏遮罩 ****
   autoLockMinutes: number      // 0 = 不自动锁定；默认 10 分钟
   monthlyIncomeEstimate: number // 若无周期工资规则，兜底预计月收入
