@@ -121,8 +121,9 @@ export function analyzeFinancialHealth(
     )
   )
 
+  // 当月台账已还进度需包含期初前的当月还款（如 28 日已还账单、29 日设期初，避免不认已还或重复扣减期初余额）
   const paidLinkedDebtThisMonth = round2(
-    monthTx
+    allMonthTx
       .filter((t) => t.type === 'debt_payment' && Boolean(t.linkedDebtId))
       .reduce((s, t) => s + t.amount, 0)
   )
@@ -232,9 +233,9 @@ export function analyzeFinancialHealth(
     riskLabel = '警戒区间 · 保持自律'
   }
 
-  // 统计每笔债务本月是否已还 & 距离还款日天数
+  // 统计每笔债务本月是否已还 & 距离还款日天数（含期初前当月已还记录）
   const paidByDebtId = new Map<string, number>()
-  for (const tx of monthTx) {
+  for (const tx of allMonthTx) {
     if (tx.type === 'debt_payment' && tx.linkedDebtId) {
       paidByDebtId.set(tx.linkedDebtId, (paidByDebtId.get(tx.linkedDebtId) ?? 0) + tx.amount)
     }
