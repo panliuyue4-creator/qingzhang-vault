@@ -183,9 +183,14 @@ export const useVaultStore = defineStore('vault', () => {
   }
 
   async function initApp() {
-    vaultExists.value = await hasLocalVault()
-    initialized.value = true
-    captureUrlQuickAdd()
+    try {
+      vaultExists.value = await hasLocalVault()
+    } catch {
+      vaultExists.value = false
+    } finally {
+      initialized.value = true
+      captureUrlQuickAdd()
+    }
   }
 
   /**

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" class="dark">
+<html lang="zh-CN" class="dark" style="background:#090b10">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -8,6 +8,7 @@
       content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self'; manifest-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; object-src 'none'; base-uri 'self';"
     />
     <meta name="theme-color" content="#090b10" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="清账Vault" />
@@ -15,8 +16,47 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <title>清账 Vault · 纯本地加密个人债务与现金流管家</title>
   </head>
-  <body class="antialiased selection:bg-brand-500/20">
-    <div id="app"></div>
+  <body class="antialiased selection:bg-brand-500/20" style="background:#090b10;color:#f8fafc;margin:0">
+    <div id="app">
+      <div id="boot-splash" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;background:#090b10;color:#f8fafc;">
+        <div style="width:52px;height:52px;border-radius:14px;background:#11151e;border:1px solid rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:center;margin-bottom:14px;font-weight:700;font-size:18px;color:#34d399;">V</div>
+        <div style="font-size:16px;font-weight:600;">清账 Vault</div>
+        <div id="boot-hint" style="font-size:12px;color:#94a3b8;margin-top:6px;">正在安全启动本地加密金库...</div>
+        <button id="boot-retry" type="button" style="display:none;margin-top:18px;padding:10px 18px;border-radius:10px;border:none;background:#ffffff;color:#090b10;font-size:13px;font-weight:600;cursor:pointer;">重新加载（清除旧缓存）</button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var timer = setTimeout(function () {
+          var hint = document.getElementById('boot-hint');
+          var btn = document.getElementById('boot-retry');
+          if (hint && btn) {
+            hint.textContent = '加载超时：首次从桌面图标启动需保持网络/VPN畅通以完成离线缓存，缓存完成后即可断网使用。';
+            btn.style.display = 'inline-block';
+            btn.onclick = function () {
+              if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  Promise.all(regs.map(function (r) { return r.unregister(); })).finally(function () {
+                    location.reload();
+                  });
+                });
+              } else {
+                location.reload();
+              }
+            };
+          }
+        }, 6500);
+        window.__clearBootWatchdog = function () { clearTimeout(timer); };
+        window.addEventListener('error', function (e) {
+          var hint = document.getElementById('boot-hint');
+          var btn = document.getElementById('boot-retry');
+          if (hint && btn) {
+            hint.textContent = '启动异常：' + (e.message || '资源加载失败，请确认网络畅通后重试');
+            btn.style.display = 'inline-block';
+          }
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
