@@ -68,7 +68,7 @@ export function triggerVaultFileDownload(envelope: EncryptedEnvelope, filenamePr
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `${filenamePrefix}-${stamp}.vault`
+  a.download = `${filenamePrefix}-${stamp}.vault.json`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)

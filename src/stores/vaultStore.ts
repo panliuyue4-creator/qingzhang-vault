@@ -311,7 +311,17 @@ export const useVaultStore = defineStore('vault', () => {
     await persistNow()
     const envelope = await encryptVaultData(vault.value, activePassword)
     triggerVaultFileDownload(envelope)
-    showToast('加密备份文件（.vault）已下载到本地', 'success')
+    showToast('加密备份文件（.vault.json）已下载到电脑“下载”文件夹', 'success')
+  }
+
+  async function copyEncryptedBackupText(): Promise<string> {
+    if (!activePassword) throw new Error('请先解锁金库。')
+    await persistNow()
+    const envelope = await encryptVaultData(vault.value, activePassword)
+    const text = JSON.stringify(envelope)
+    await navigator.clipboard.writeText(text)
+    showToast('加密备份密文已复制！直接发到微信「文件传输助手」即可传给手机', 'success')
+    return text
   }
 
   async function importEncryptedBackup(fileText: string, backupPassword: string) {
@@ -763,6 +773,7 @@ export const useVaultStore = defineStore('vault', () => {
     lockVault,
     changeMasterPassword,
     exportEncryptedBackup,
+    copyEncryptedBackupText,
     importEncryptedBackup,
     wipeAllData,
     upsertDebt,

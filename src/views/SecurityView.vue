@@ -37,6 +37,14 @@ async function handleExport() {
   }
 }
 
+async function handleCopyBackupText() {
+  try {
+    await store.copyEncryptedBackupText()
+  } catch (err) {
+    store.showToast(err instanceof Error ? err.message : '复制失败，请改用下载文件方式', 'error')
+  }
+}
+
 function onSelectBackup(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
@@ -166,17 +174,28 @@ async function handleWipe() {
           无云服务器时，定期导出加密 `.vault` 文件是你保护数据不丢失的唯一安全方式。该文件经过 AES-256 强加密，即使通过微信文件传输助手发给自己的手机/电脑，没有你的主密码也绝对无法解密。
         </p>
 
-        <button type="button" class="fin-btn-primary w-full" @click="handleExport">
-          <Download class="w-4 h-4" /> 一键导出加密备份文件 (.vault)
-        </button>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button type="button" class="fin-btn-primary w-full text-xs" @click="handleExport">
+            <Download class="w-4 h-4" /> 下载加密备份文件 (.vault.json)
+          </button>
+          <button type="button" class="fin-btn-secondary w-full text-xs" @click="handleCopyBackupText">
+            复制密文（发微信传给 iPhone）
+          </button>
+        </div>
 
         <div class="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
           <div class="text-xs font-semibold text-slate-700 dark:text-slate-200">从其他设备导入加密备份（覆盖当前金库）</div>
           <label class="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 py-3 px-4 text-xs cursor-pointer hover:border-brand-500 transition">
             <Upload class="w-4 h-4 text-brand-500" />
-            <span>{{ restoreFileName || '选择 .vault 备份文件' }}</span>
-            <input type="file" accept=".vault,.json" class="hidden" @change="onSelectBackup" />
+            <span>{{ restoreFileName || '选择备份文件（.vault.json / .vault）' }}</span>
+            <input type="file" class="hidden" @change="onSelectBackup" />
           </label>
+          <textarea
+            v-model="restoreFileText"
+            rows="2"
+            placeholder='或直接在此粘贴从另一端复制过来的密文 {"format":"QINGZHANG_VAULT_V1"...'
+            class="fin-input font-mono text-xs"
+          ></textarea>
           <input v-model="restorePwd" type="password" placeholder="输入该备份文件的主密码" class="fin-input text-xs" />
           <p v-if="restoreErr" class="text-xs text-rose-500">{{ restoreErr }}</p>
           <button type="button" class="fin-btn-secondary w-full text-xs" @click="handleRestore">解密并恢复此备份</button>

@@ -164,14 +164,23 @@ async function handleRestore() {
           </p>
         </div>
 
-        <div v-if="restoreMode">
-          <label class="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#d8d2c5] dark:border-[#323a36] bg-white dark:bg-[#191d1b] p-6 cursor-pointer hover:border-brand-600 transition">
+        <div v-if="restoreMode" class="space-y-3">
+          <label class="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#d8d2c5] dark:border-[#323a36] bg-white dark:bg-[#191d1b] p-5 cursor-pointer hover:border-brand-600 transition">
             <Upload class="w-5 h-5 text-brand-700 dark:text-brand-400" />
             <span class="text-sm font-medium text-stone-700 dark:text-stone-200">
-              {{ backupFileName || '点击选择 .vault 加密备份文件' }}
+              {{ backupFileName || '方式一：选择 .vault.json / .vault 备份文件' }}
             </span>
-            <input type="file" accept=".vault,.json" class="hidden" @change="onSelectBackupFile" />
+            <input type="file" class="hidden" @change="onSelectBackupFile" />
           </label>
+          <div class="space-y-1">
+            <label class="block text-xs font-medium text-stone-500">方式二：直接粘贴从电脑复制过来的加密备份密文（iPhone 最方便）</label>
+            <textarea
+              v-model="backupFileText"
+              rows="3"
+              placeholder='粘贴以 {"format":"QINGZHANG_VAULT_V1"... 开头的密文'
+              class="fin-input font-mono text-xs"
+            ></textarea>
+          </div>
         </div>
 
         <form
