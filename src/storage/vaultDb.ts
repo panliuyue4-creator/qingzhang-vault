@@ -68,49 +68,86 @@ function openDatabase(): Promise<IDBDatabase> {
   )
 }
 
+export function selectNewestEnvelope(
+  a: EncryptedEnvelope | null,
+  b: EncryptedEnvelope | null
+): EncryptedEnvelope | null {
+  if (a && !b) return a
+  if (!a && b) return b
+  if (!a || !b) return null
+  const ta = Date.parse(a.exportedAt || '') || 0
+  const tb = Date.parse(b.exportedAt || '') || 0
+  return tb > ta ? b : a
+}
+
+async function writeIdbOnly(envelope: EncryptedEnvelope): Promise<void> {
+  const db = await openDatabase()
+  try {
+    await withTimeout<void>(
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite')
+        const store = tx.objectStore(STORE_NAME)
+        store.put(envelope, PRIMARY_KEY)
+        // 必须等待事务真正落盘完成（oncomplete），绝不在 req.onsuccess 提前返回
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB write error'))
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'))
+      })
+    )
+  } finally {
+    db.close()
+  }
+}
+
 export async function hasLocalVault(): Promise<boolean> {
   const envelope = await readEncryptedVault()
   return envelope !== null
 }
 
 export async function readEncryptedVault(): Promise<EncryptedEnvelope | null> {
+  const fromFallback = readFallbackStorage()
+  let fromIdb: EncryptedEnvelope | null = null
   try {
     const db = await openDatabase()
-    const fromIdb = await withTimeout<EncryptedEnvelope | null>(
-      new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readonly')
-        const store = tx.objectStore(STORE_NAME)
-        const req = store.get(PRIMARY_KEY)
-        req.onsuccess = () => {
-          resolve((req.result as EncryptedEnvelope | undefined) ?? null)
-        }
-        req.onerror = () => reject(req.error)
-      })
-    )
-    if (fromIdb) return fromIdb
-    return readFallbackStorage()
+    try {
+      fromIdb = await withTimeout<EncryptedEnvelope | null>(
+        new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readonly')
+          const store = tx.objectStore(STORE_NAME)
+          const req = store.get(PRIMARY_KEY)
+          req.onsuccess = () => {
+            resolve((req.result as EncryptedEnvelope | undefined) ?? null)
+          }
+          req.onerror = () => reject(req.error)
+        })
+      )
+    } finally {
+      db.close()
+    }
   } catch {
     // iOS 独立 PWA 首次冷启动偶发 IndexedDB 阻塞时，无缝回退同源密文 localStorage
-    return readFallbackStorage()
+    return fromFallback
   }
+
+  // 严格按 exportedAt 时间戳取最新一份，彻底杜绝旧 IndexedDB 覆盖较新 localStorage 导致数据回滚！
+  const newest = selectNewestEnvelope(fromIdb, fromFallback)
+  if (newest && newest === fromFallback && fromFallback !== fromIdb) {
+    // 发现 localStorage 比 IndexedDB 更新时，自动静默修复 IndexedDB
+    void writeIdbOnly(newest).catch(() => {})
+  } else if (newest && newest === fromIdb && !fromFallback) {
+    writeFallbackStorage(newest)
+  }
+  return newest
 }
 
 export async function writeEncryptedVault(envelope: EncryptedEnvelope): Promise<void> {
-  // 始终先同步写入密文兜底，确保 iOS 独立模式绝不丢数
+  // 1. 始终先同步写入密文 localStorage（毫秒级落盘，iOS 划掉 App 也不丢）
   writeFallbackStorage(envelope)
+  // 2. 再等待 IndexedDB 事务彻底 commit
   try {
-    const db = await openDatabase()
-    await withTimeout<void>(
-      new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite')
-        const store = tx.objectStore(STORE_NAME)
-        const req = store.put(envelope, PRIMARY_KEY)
-        req.onsuccess = () => resolve()
-        req.onerror = () => reject(req.error)
-      })
-    )
+    await writeIdbOnly(envelope)
   } catch {
-    // IndexedDB 不可用时已由加密 localStorage 持久化
+    // IndexedDB 不可用时已由加密 localStorage 持久化，且下次读取会自动对比时间戳并自愈
   }
 }
 
@@ -118,15 +155,20 @@ export async function destroyLocalVault(): Promise<void> {
   removeFallbackStorage()
   try {
     const db = await openDatabase()
-    await withTimeout<void>(
-      new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite')
-        const store = tx.objectStore(STORE_NAME)
-        const req = store.delete(PRIMARY_KEY)
-        req.onsuccess = () => resolve()
-        req.onerror = () => reject(req.error)
-      })
-    )
+    try {
+      await withTimeout<void>(
+        new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite')
+          const store = tx.objectStore(STORE_NAME)
+          store.delete(PRIMARY_KEY)
+          tx.oncomplete = () => resolve()
+          tx.onerror = () => reject(tx.error)
+          tx.onabort = () => reject(tx.error)
+        })
+      )
+    } finally {
+      db.close()
+    }
   } catch {
     // ignore
   }

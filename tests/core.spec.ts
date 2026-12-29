@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { decryptVaultData, encryptVaultData } from '@/security/crypto'
+import {
+  decryptVaultData,
+  deriveSessionKey,
+  encryptVaultData,
+  encryptVaultWithSessionKey
+} from '@/security/crypto'
+import { selectNewestEnvelope } from '@/storage/vaultDb'
 import { createDemoVault, createEmptyVault } from '@/data/demoVault'
 import { analyzeFinancialHealth, calculateMonthlyPayment, simulatePayoffStrategies } from '@/engine/financeCalc'
 import { computeDisciplineStats, evaluatePurchaseImpact } from '@/engine/discipline'
@@ -27,6 +33,33 @@ describe('AES-256-GCM 本地金库加密与完整性保护', () => {
       ciphertext: envelope.ciphertext.slice(0, -4) + 'AAAA'
     }
     await expect(decryptVaultData(tampered, 'MySecret#2026')).rejects.toThrow()
+  })
+
+  it('会话密钥快速加密每次生成独立随机 IV 且可正常用主密码解密，读取时严格按时间戳取最新快照防回滚', async () => {
+    const sample = createDemoVault(new Date('2026-12-29T10:00:00'))
+    const session = await deriveSessionKey('FastKey#2026')
+    const env1 = await encryptVaultWithSessionKey(sample, session)
+    sample.transactions.unshift({
+      id: 'tx_new_repay',
+      type: 'debt_payment',
+      amount: 3000,
+      date: '2026-12-29',
+      category: '债务还款',
+      platform: '亲友借款',
+      merchant: '还徐泰亲属卡3000',
+      source: 'manual',
+      createdAt: '2026-12-29T17:46:00Z'
+    })
+    const env2 = await encryptVaultWithSessionKey(sample, session)
+    env1.exportedAt = '2026-12-29T09:40:00.000Z'
+    env2.exportedAt = '2026-12-29T09:46:00.000Z'
+
+    expect(env1.iv).not.toBe(env2.iv)
+    expect(selectNewestEnvelope(env1, env2)).toBe(env2)
+    expect(selectNewestEnvelope(env2, env1)).toBe(env2)
+
+    const restored = await decryptVaultData(env2, 'FastKey#2026')
+    expect(restored.transactions[0].merchant).toBe('还徐泰亲属卡3000')
   })
 })
 

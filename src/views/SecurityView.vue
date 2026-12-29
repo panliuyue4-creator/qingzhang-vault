@@ -100,8 +100,9 @@ function saveAutoLock() {
 }
 
 async function forceRefreshAppVersion() {
-  store.showToast('正在拉取最新版本（本地加密账本数据不会丢失）...', 'info')
+  store.showToast('正在先安全保存当前账本，并拉取最新版本...', 'info')
   try {
+    await store.persistNow()
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations()
       await Promise.all(regs.map((r) => r.unregister()))

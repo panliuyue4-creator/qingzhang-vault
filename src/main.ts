@@ -42,13 +42,18 @@ app.mount('#app')
 const win = window as unknown as { __clearBootWatchdog?: () => void }
 win.__clearBootWatchdog?.()
 
-// 主动注册 PWA Service Worker（禁用 HTTP 缓存拉取 sw.js，并在新版本激活后自动刷新，彻底解决 iPhone 停留在旧版的问题）
+// 主动注册 PWA Service Worker（禁用 HTTP 缓存拉取 sw.js，并在新版本激活前确保当前账本已完全落盘）
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   let reloading = false
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (reloading) return
     reloading = true
-    window.location.reload()
+    const flushWin = window as unknown as { __flushVaultBeforeReload?: () => Promise<void> }
+    Promise.resolve(flushWin.__flushVaultBeforeReload?.())
+      .catch(() => {})
+      .finally(() => {
+        window.location.reload()
+      })
   })
 
   window.addEventListener('load', () => {
