@@ -200,6 +200,52 @@ describe('防超支红线与还债计算引擎', () => {
     expect(report2.cashCoverageGap).toBe(1800)
     expect(report2.advices.some((a) => a.id === 'cash_coverage_gap')).toBe(false)
   })
+
+  it('发薪日之后才设期初日期与余额时，绝不把当月已发工资重复叠加进覆盖余量', () => {
+    const vault = createEmptyVault()
+    vault.settings.monthlyIncomeEstimate = 10035.46
+    vault.settings.openingDate = '2026-12-29'
+    vault.settings.openingCash = 5352.94
+    vault.settings.includeOpeningCashInBudget = true
+
+    vault.debts.push({
+      id: 'd_all',
+      name: '全部月度账单',
+      platform: '京东金融',
+      category: 'huabei_baitiao',
+      repaymentMethod: 'credit_bill',
+      totalPrincipal: 73181.36,
+      remainingPrincipal: 73181.36,
+      apr: 4.27,
+      monthlyPayment: 14112.14,
+      dueDay: 20,
+      totalPeriods: 12,
+      paidPeriods: 0,
+      autoDeduct: false,
+      status: 'active',
+      createdAt: '2026-12-29T00:00:00Z',
+      updatedAt: '2026-12-29T00:00:00Z'
+    })
+
+    // 12月25日已发工资（期初前，已经包含在 5352.94 期初余额内）
+    vault.transactions.push({
+      id: 'tx_dec_salary',
+      type: 'income',
+      amount: 10035.46,
+      date: '2026-12-25',
+      category: '工资薪金',
+      platform: '中兴银行',
+      merchant: '每月实发工资',
+      source: 'auto_recurring',
+      createdAt: '2026-12-25T13:57:00Z'
+    })
+
+    const report = analyzeFinancialHealth(vault, new Date('2026-12-29T17:46:00'))
+    expect(report.currentCashBalance).toBe(5352.94)
+    expect(report.cashCoverageGap).toBe(-8759.2)
+    expect(report.freeCashflowBudget).toBe(-8759.2)
+    expect(report.advices.some((a) => a.id === 'cash_coverage_gap')).toBe(true)
+  })
 })
 
 describe('微信 / 支付宝账单离线解析与短信智能识别', () => {

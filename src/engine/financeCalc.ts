@@ -100,9 +100,11 @@ export function analyzeFinancialHealth(
     ? vault.transactions.filter((t) => t.date >= openingDate)
     : vault.transactions
   const monthTx = activeTx.filter((t) => t.date.startsWith(month))
+  // 统计当月已到账总收入时必须包含期初前的当月流水（例如 25 日已发工资、29 日设期初，避免重复把当月工资再当“未到账预计收入”算一遍）
+  const allMonthTx = vault.transactions.filter((t) => t.date.startsWith(month))
 
   const actualIncomeThisMonth = round2(
-    monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+    allMonthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   )
 
   const recurringIncomeSum = round2(
@@ -168,15 +170,11 @@ export function analyzeFinancialHealth(
     currentCashBalance + remainingExpectedIncome - remainingDebtDueThisMonth
   )
 
-  // 本月自由可支配预算（默认按月入 - 应还；若用户开启「期初现金纳入本月缓冲」，则计入期初并扣除台账外支出）
+  // 本月自由可支配预算：
+  // - 默认：按本月预计收入 - 本月应还台账
+  // - 开启「期初现金纳入本月缓冲」时：基于真实可用资金池（实时现金 + 日常已花 + 本月剩余预计收入 - 本月剩余待还），绝不重复叠加期初前已发工资
   const freeCashflowBudget = vault.settings.includeOpeningCashInBudget && openingCash > 0
-    ? round2(
-        plannedMonthlyIncome +
-          openingCash -
-          totalMonthlyDebtDue -
-          extraDebtPaidThisMonth -
-          excludedExpenseThisMonth
-      )
+    ? round2(cashCoverageGap + dailyExpenseThisMonth)
     : round2(plannedMonthlyIncome - totalMonthlyDebtDue)
   const remainingDiscretionary = round2(freeCashflowBudget - dailyExpenseThisMonth)
 

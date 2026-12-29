@@ -596,14 +596,15 @@ function syncAccountsSumToOpening() {
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <div class="flex items-center justify-between mb-1">
-              <label class="text-xs font-medium text-slate-600 dark:text-slate-300">期初启用日期（早于此日流水不计入余额与红线）</label>
-              <div class="flex items-center gap-2 text-[11px]">
-                <button type="button" class="text-brand-500 hover:underline" @click="openingDateInput = getTodayStr()">设为今天</button>
-                <button v-if="openingDateInput" type="button" class="text-slate-400 hover:underline" @click="openingDateInput = ''">清空</button>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label class="text-xs font-medium text-slate-600 dark:text-slate-300">期初启用日期</label>
+              <div class="flex items-center gap-2.5 text-[11px] shrink-0 whitespace-nowrap">
+                <button type="button" class="text-brand-500 hover:underline whitespace-nowrap" @click="openingDateInput = getTodayStr()">设为今天</button>
+                <button v-if="openingDateInput" type="button" class="text-slate-400 hover:underline whitespace-nowrap" @click="openingDateInput = ''">清空</button>
               </div>
             </div>
             <input v-model="openingDateInput" type="date" class="fin-input num" />
+            <p class="mt-1 text-[10px] text-slate-400">早于此日期的流水仅归档，不重复加减期初后的实时余额</p>
           </div>
 
           <div>
