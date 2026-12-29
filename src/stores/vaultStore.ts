@@ -407,7 +407,10 @@ export const useVaultStore = defineStore('vault', () => {
 
     // 粗算当期利息与本金冲减，保证剩余本金变动真实
     const monthInterest = (debt.remainingPrincipal * (debt.apr / 100)) / 12
-    const principalDeduction = amount > monthInterest ? amount - monthInterest : amount
+    const principalDeduction = Math.min(
+      debt.remainingPrincipal,
+      Math.round((amount > monthInterest ? amount - monthInterest : amount) * 100) / 100
+    )
     debt.remainingPrincipal = Math.max(0, Math.round((debt.remainingPrincipal - principalDeduction) * 100) / 100)
     debt.paidPeriods = Math.min(debt.totalPeriods, debt.paidPeriods + 1)
     if (debt.remainingPrincipal <= 0.01) {
@@ -424,9 +427,22 @@ export const useVaultStore = defineStore('vault', () => {
       platform: debt.platform,
       merchant: `还款 · ${debt.name}`,
       linkedDebtId: debt.id,
+      principalDeducted: principalDeduction,
       note,
       source
     })
+  }
+
+  function reopenDebt(debtId: string) {
+    const debt = vault.value.debts.find((d) => d.id === debtId)
+    if (!debt) return
+    if (debt.remainingPrincipal <= 0) {
+      debt.remainingPrincipal = debt.monthlyPayment > 0 ? Math.min(debt.totalPrincipal, debt.monthlyPayment) : debt.totalPrincipal
+    }
+    debt.paidPeriods = Math.max(0, debt.paidPeriods - 1)
+    debt.status = 'active'
+    debt.updatedAt = new Date().toISOString()
+    schedulePersist()
   }
 
   // ==================== 交易流水（手动 & 自动 & 导入） ====================
@@ -478,6 +494,23 @@ export const useVaultStore = defineStore('vault', () => {
   }
 
   function deleteTransaction(txId: string) {
+    const target = vault.value.transactions.find((t) => t.id === txId)
+    if (target && target.type === 'debt_payment' && target.linkedDebtId) {
+      const debt = vault.value.debts.find((d) => d.id === target.linkedDebtId)
+      if (debt) {
+        const restoreAmt = target.principalDeducted ?? target.amount
+        debt.remainingPrincipal = Math.min(
+          debt.totalPrincipal > 0 ? debt.totalPrincipal : debt.remainingPrincipal + restoreAmt,
+          Math.round((debt.remainingPrincipal + restoreAmt) * 100) / 100
+        )
+        debt.paidPeriods = Math.max(0, debt.paidPeriods - 1)
+        if (debt.remainingPrincipal > 0) {
+          debt.status = 'active'
+        }
+        debt.updatedAt = new Date().toISOString()
+        showToast(`已删除还款流水，并自动恢复「${debt.name}」剩余本金`, 'info')
+      }
+    }
     vault.value.transactions = vault.value.transactions.filter((t) => t.id !== txId)
     schedulePersist()
   }
@@ -790,6 +823,7 @@ export const useVaultStore = defineStore('vault', () => {
     upsertDebt,
     deleteDebt,
     recordDebtRepayment,
+    reopenDebt,
     addTransaction,
     batchImportTransactions,
     deleteTransaction,

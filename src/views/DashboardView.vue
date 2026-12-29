@@ -56,15 +56,19 @@ const debtPieOption = computed<EChartsOption>(() => {
       formatter: privacy.value ? '{b}: ¥**** ({d}%)' : '{b}: ¥{c} ({d}%)'
     },
     legend: {
-      bottom: 0,
+      bottom: 4,
+      left: 'center',
+      itemWidth: 10,
+      itemHeight: 10,
+      itemGap: 10,
       textStyle: { color: isDark.value ? '#94a3b8' : '#475569', fontSize: 11 }
     },
     series: [
       {
         name: '平台负债',
         type: 'pie',
-        radius: ['54%', '74%'],
-        center: ['50%', '43%'],
+        radius: ['40%', '58%'],
+        center: ['50%', '34%'],
         avoidLabelOverlap: true,
         itemStyle: {
           borderRadius: 6,
@@ -140,6 +144,9 @@ function confirmAllPendingRecurring() {
 }
 
 function quickRepay(debtId: string, amount: number, name: string) {
+  if (!confirm(`确认将「${name}」标记为已还 ¥${amount.toFixed(2)} 吗？\n（如误点可在「收支」中删除该条流水自动恢复）`)) {
+    return
+  }
   store.recordDebtRepayment(debtId, amount, undefined, '总览快速还款打卡')
   store.showToast(`已记录「${name}」还款 ¥${amount.toFixed(2)}`, 'success')
 }
@@ -397,20 +404,28 @@ function quickRepay(debtId: string, amount: number, name: string) {
 
         <div v-else class="divide-y divide-slate-100 dark:divide-white/[0.06]">
           <div
-            v-for="item in h.upcomingDebts.slice(0, 6)"
+            v-for="item in h.upcomingDebts"
             :key="item.debt.id"
             class="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
           >
             <div class="min-w-0">
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white truncate">{{ item.debt.name }}</span>
-                <span v-if="item.paidThisMonth" class="inline-flex items-center gap-0.5 text-[11px] text-emerald-400 shrink-0">
-                  <CheckCircle2 class="w-3 h-3" /> 已还
+                <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/[0.07] text-[10px] font-medium text-slate-600 dark:text-slate-300 num shrink-0">
+                  {{ item.nextDueDateLabel }}
                 </span>
-                <span v-else-if="item.daysUntilDue <= 3" class="text-[11px] font-medium text-rose-400 shrink-0">
-                  {{ item.daysUntilDue < 0 ? `逾期 ${Math.abs(item.daysUntilDue)} 天` : item.daysUntilDue === 0 ? '今日' : `${item.daysUntilDue} 天后` }}
+                <span v-if="item.paidThisMonth" class="inline-flex items-center gap-0.5 text-[11px] text-emerald-500 dark:text-emerald-400 shrink-0">
+                  <CheckCircle2 class="w-3 h-3" /> 本月已还
                 </span>
-                <span v-else class="text-[11px] text-slate-500 shrink-0">{{ item.debt.dueDay }}日</span>
+                <span v-else-if="item.daysUntilDue < 0" class="text-[11px] font-medium text-rose-500 dark:text-rose-400 shrink-0">
+                  逾期 {{ Math.abs(item.daysUntilDue) }} 天
+                </span>
+                <span v-else-if="item.daysUntilDue <= 3" class="text-[11px] font-medium text-amber-500 dark:text-amber-400 shrink-0">
+                  {{ item.daysUntilDue === 0 ? '今日到期' : `${item.daysUntilDue} 天后` }}
+                </span>
+                <span v-else class="text-[11px] text-slate-500 shrink-0 num">
+                  {{ item.daysUntilDue }} 天后
+                </span>
               </div>
               <div class="text-[11px] text-slate-500 mt-0.5 num truncate">
                 {{ item.debt.platform }} · 年化 {{ item.debt.apr }}% · 剩 {{ formatCurrency(item.debt.remainingPrincipal, privacy) }}
@@ -442,7 +457,7 @@ function quickRepay(debtId: string, amount: number, name: string) {
           <h3 class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">各平台剩余负债占比</h3>
           <span class="text-[11px] text-slate-500">按剩余本金</span>
         </div>
-        <EChartBox :option="debtPieOption" height="240px" />
+        <EChartBox :option="debtPieOption" height="300px" />
       </div>
 
       <div class="fin-card p-5">

@@ -192,12 +192,29 @@ export function analyzeFinancialHealth(
       const paidThisMonth = paid >= debt.monthlyPayment * 0.95
       const clampedDueDay = Math.min(debt.dueDay, daysInMonth)
       let daysUntilDue = clampedDueDay - currentDay
-      if (daysUntilDue < 0 && paidThisMonth) {
+
+      // 若该笔债务是在本月还款日之后才录入的（例如 12月29日录入每月16日还的账单，实际应从下月起算），
+      // 或本月已还清，则自动顺延至下月还款日，绝不误报“逾期二十多天”
+      const createdDate = debt.createdAt ? new Date(debt.createdAt) : null
+      const createdInSameMonthAfterDue =
+        createdDate !== null &&
+        !Number.isNaN(createdDate.getTime()) &&
+        createdDate.getFullYear() === year &&
+        createdDate.getMonth() + 1 === monthNum &&
+        createdDate.getDate() > clampedDueDay
+
+      let targetMonth = monthNum
+      if (daysUntilDue < 0 && (paidThisMonth || createdInSameMonthAfterDue)) {
         daysUntilDue = daysInMonth - currentDay + debt.dueDay
+        targetMonth = monthNum === 12 ? 1 : monthNum + 1
       }
+
+      const nextDueDateLabel = `${String(targetMonth).padStart(2, '0')}月${String(debt.dueDay).padStart(2, '0')}日`
+
       return {
         debt,
         daysUntilDue,
+        nextDueDateLabel,
         paidThisMonth
       }
     })

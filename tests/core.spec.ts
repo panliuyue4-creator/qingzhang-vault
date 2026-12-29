@@ -77,6 +77,31 @@ describe('防超支红线与还债计算引擎', () => {
     const monthly = calculateMonthlyPayment(12000, 12, 12, 'equal_installment')
     expect(monthly).toBeCloseTo(1066.19, 1)
   })
+
+  it('当月还款日之后新录入的账单自动顺延至下月还款日，不误报逾期', () => {
+    const vault = createEmptyVault()
+    vault.debts.push({
+      id: 'd_late_add',
+      name: '美团借钱',
+      platform: '美团/抖音月付',
+      category: 'consumer_loan',
+      repaymentMethod: 'equal_installment',
+      totalPrincipal: 3408.98,
+      remainingPrincipal: 3408.98,
+      apr: 23.9,
+      monthlyPayment: 432.42,
+      dueDay: 16,
+      totalPeriods: 10,
+      paidPeriods: 0,
+      autoDeduct: false,
+      status: 'active',
+      createdAt: '2026-12-29T05:00:00.000Z',
+      updatedAt: '2026-12-29T05:00:00.000Z'
+    })
+    const report = analyzeFinancialHealth(vault, new Date('2026-12-29T15:00:00'))
+    expect(report.upcomingDebts[0].nextDueDateLabel).toBe('01月16日')
+    expect(report.upcomingDebts[0].daysUntilDue).toBe(18)
+  })
 })
 
 describe('微信 / 支付宝账单离线解析与短信智能识别', () => {

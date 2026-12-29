@@ -59,6 +59,7 @@ export interface TransactionItem {
   merchant: string          // 商户/摘要/对方
   note?: string
   linkedDebtId?: string     // 若为还债支出，可关联债务 ID
+  principalDeducted?: number // 记录冲减了多少本金，删除流水时可精确回滚
   source: TransactionSource
   fingerprint?: string      // 防重复导入指纹
   createdAt: string
@@ -243,6 +244,7 @@ export interface FinancialHealthReport {
   upcomingDebts: Array<{
     debt: DebtItem
     daysUntilDue: number
+    nextDueDateLabel: string
     paidThisMonth: boolean
   }>
   advices: Array<{

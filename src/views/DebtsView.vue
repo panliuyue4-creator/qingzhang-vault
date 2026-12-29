@@ -469,7 +469,16 @@ function progressPercent(debt: DebtItem): number {
           >
             <CheckCircle2 class="w-3.5 h-3.5" /> 还款 / 提前还
           </button>
-          <span v-else class="text-xs font-medium text-emerald-700 dark:text-emerald-400">已结清</span>
+          <div v-else class="flex items-center gap-2">
+            <span class="text-xs font-medium text-emerald-600 dark:text-emerald-400">已结清</span>
+            <button
+              type="button"
+              class="text-xs font-medium text-brand-500 dark:text-brand-400 hover:underline"
+              @click="store.reopenDebt(debt.id); store.showToast(`已将「${debt.name}」恢复回还款中`, 'info')"
+            >
+              撤销结清
+            </button>
+          </div>
         </div>
       </div>
     </div>
