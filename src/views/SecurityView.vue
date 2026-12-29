@@ -10,7 +10,8 @@ import {
   Smartphone,
   EyeOff,
   WifiOff,
-  Clock
+  Clock,
+  RefreshCw
 } from 'lucide-vue-next'
 import { useVaultStore } from '@/stores/vaultStore'
 import { createDemoVault } from '@/data/demoVault'
@@ -96,6 +97,25 @@ async function handleChangePassword() {
 function saveAutoLock() {
   store.updateSettings({ autoLockMinutes: autoLock.value })
   store.showToast(autoLock.value > 0 ? `已设为闲置 ${autoLock.value} 分钟自动锁屏` : '已关闭自动锁屏', 'success')
+}
+
+async function forceRefreshAppVersion() {
+  store.showToast('正在拉取最新版本（本地加密账本数据不会丢失）...', 'info')
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations()
+      await Promise.all(regs.map((r) => r.unregister()))
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys()
+      await Promise.all(keys.map((k) => caches.delete(k)))
+    }
+  } catch {
+    // 忽略局部清理异常，继续强制重载
+  }
+  const url = new URL(window.location.href)
+  url.searchParams.set('_v', String(Date.now()))
+  window.location.replace(url.toString())
 }
 
 function loadDemoIntoCurrent() {
@@ -262,6 +282,12 @@ async function handleWipe() {
           <li><strong>iPhone (iOS)：</strong>用 Safari 打开后点击底部「分享 → 添加到主屏幕」，即可以全屏原生 App 形态离线运行。</li>
           <li><strong>Android 手机：</strong>用 Chrome / Edge 打开后点击菜单「添加到主屏幕 / 安装应用」，或使用本项目已预配的 `capacitor.config.ts` 直接打包离线 APK。</li>
         </ul>
+        <div class="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800">
+          <span class="text-[11px] text-slate-500">若手机端停留在旧页面，点右侧一键清静态缓存拉取最新版（绝不删账本数据）</span>
+          <button type="button" class="fin-btn-secondary text-xs !py-1.5" @click="forceRefreshAppVersion">
+            <RefreshCw class="w-3.5 h-3.5" /> 检查并强制更新版本
+          </button>
+        </div>
       </div>
 
       <div class="lg:col-span-4 fin-card p-5 border-rose-200/80 dark:border-rose-900/70 space-y-3">

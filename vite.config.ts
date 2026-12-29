@@ -11,6 +11,7 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false,
       includeManifestIcons: false,
       manifest: {
         name: '清账 Vault · 个人债务与人生规划',
