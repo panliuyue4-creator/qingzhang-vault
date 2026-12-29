@@ -33,6 +33,7 @@ export interface DebtItem {
   creditLimit?: number      // 总额度（信用卡/花呗可选，用于计算额度使用率）
   autoDeduct: boolean       // 是否启用到期自动记账（自动入账还款记录）
   status: DebtStatus
+  customMonthlyPlan?: Record<string, number> // 按月精确账单计划 YYYY-MM -> 当月真实应还（适合花呗/白条/金条等多笔分期叠加）
   note?: string
   createdAt: string
   updatedAt: string

@@ -375,6 +375,40 @@ describe('防超支红线与还债计算引擎', () => {
     expect(m3.diffFromPrevMonth).toBeLessThan(0)
     expect(m3.paidOffNames).toEqual(['京东白条'])
   })
+
+  it('配置按月精确账单 customMonthlyPlan 时，按月总表与当期应还精准按真实变动金额汇总', () => {
+    const vault = createEmptyVault()
+    vault.debts.push({
+      id: 'd_baitiao',
+      name: '京东白条',
+      platform: '京东金融',
+      category: 'huabei_baitiao',
+      repaymentMethod: 'custom',
+      totalPrincipal: 8143.44,
+      remainingPrincipal: 8143.44,
+      apr: 0,
+      monthlyPayment: 2902.69,
+      dueDay: 20,
+      totalPeriods: 3,
+      paidPeriods: 0,
+      autoDeduct: false,
+      status: 'active',
+      customMonthlyPlan: {
+        '2027-01': 2902.69,
+        '2027-02': 2778.06,
+        '2027-03': 2462.69
+      },
+      createdAt: '2026-12-29T00:00:00Z',
+      updatedAt: '2026-12-29T00:00:00Z'
+    })
+
+    const sched = buildMonthlyRepaymentSchedule(vault, new Date('2026-12-29T21:00:00'))
+    expect(sched.totalMonthsToClear).toBe(3)
+    expect(sched.months.map((m) => m.totalAmount)).toEqual([2902.69, 2778.06, 2462.69])
+    expect(sched.months[0].items[0].isCustomPlan).toBe(true)
+    expect(sched.months[0].items[0].remainingMonths).toBe(3)
+    expect(sched.months[2].items[0].isFinalMonth).toBe(true)
+  })
 })
 
 describe('微信 / 支付宝账单离线解析与短信智能识别', () => {

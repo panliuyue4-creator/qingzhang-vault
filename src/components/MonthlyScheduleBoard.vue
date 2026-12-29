@@ -316,8 +316,16 @@ const stepChartOption = computed<EChartsOption>(() => {
                   </div>
                 </div>
                 <div class="min-w-0">
-                  <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
-                    {{ item.name }}
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {{ item.name }}
+                    </span>
+                    <span
+                      v-if="item.isCustomPlan"
+                      class="px-1.5 py-0.5 rounded bg-brand-500/10 text-brand-600 dark:text-brand-400 text-[9px] font-medium shrink-0"
+                    >
+                      精确账单
+                    </span>
                   </div>
                   <div class="text-[11px] text-slate-500 num truncate">
                     {{ item.platform }} · 还后剩本 {{ formatCompactCurrency(item.remainingPrincipalAfter, privacy) }}

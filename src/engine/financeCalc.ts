@@ -91,8 +91,31 @@ export function analyzeFinancialHealth(
 
   const activeDebts = vault.debts.filter((d) => d.status === 'active' && d.remainingPrincipal > 0)
   const totalDebt = round2(activeDebts.reduce((sum, d) => sum + d.remainingPrincipal, 0))
+
+  const nextMonthDate = new Date(year, monthNum, 1)
+  const nextMonthKey = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, '0')}`
+
+  const resolveDebtCurrentDue = (d: DebtItem): number => {
+    const plan = d.customMonthlyPlan
+    if (plan && Object.keys(plan).length > 0) {
+      const clampedDueDay = Math.min(d.dueDay, daysInMonth)
+      const createdDate = d.createdAt ? new Date(d.createdAt) : null
+      const createdAfterDue =
+        createdDate !== null &&
+        !Number.isNaN(createdDate.getTime()) &&
+        createdDate.getFullYear() === year &&
+        createdDate.getMonth() + 1 === monthNum &&
+        createdDate.getDate() > clampedDueDay
+      const targetKey = currentDay > clampedDueDay && createdAfterDue ? nextMonthKey : month
+      if (plan[targetKey] && plan[targetKey] > 0) return round2(plan[targetKey])
+      if (plan[nextMonthKey] && plan[nextMonthKey] > 0) return round2(plan[nextMonthKey])
+      if (plan[month] && plan[month] > 0) return round2(plan[month])
+    }
+    return round2(Math.min(d.monthlyPayment, d.remainingPrincipal * (1 + d.apr / 100 / 12)))
+  }
+
   const totalMonthlyDebtDue = round2(
-    activeDebts.reduce((sum, d) => sum + Math.min(d.monthlyPayment, d.remainingPrincipal * (1 + d.apr / 100 / 12)), 0)
+    activeDebts.reduce((sum, d) => sum + resolveDebtCurrentDue(d), 0)
   )
 
   const openingDate = vault.settings.openingDate?.trim() || ''
@@ -632,6 +655,7 @@ export interface MonthlyScheduleItem {
   remainingMonths: number
   isFinalMonth: boolean
   isInterestOnly: boolean
+  isCustomPlan?: boolean
   apr: number
 }
 
@@ -697,8 +721,21 @@ export function buildMonthlyRepaymentSchedule(
     debt: DebtItem
     startOffset: number
     isInterestOnly: boolean
+    isCustomPlan: boolean
     monthlyInterestOnlyPay: number
     payments: Array<{ amount: number; remainingPrincipalAfter: number }>
+    customByMonth?: Map<
+      string,
+      { amount: number; remainingPrincipalAfter: number; remainingMonths: number; isFinal: boolean }
+    >
+  }
+
+  const monthKeyToOffset = (key: string): number => {
+    const m = /^(\d{4})-(\d{2})$/.exec(key)
+    if (!m) return -999
+    const y = Number(m[1])
+    const mo = Number(m[2]) - 1
+    return (y - baseYear) * 12 + (mo - baseMonthIdx)
   }
 
   const seriesList: DebtSeries[] = []
@@ -719,6 +756,50 @@ export function buildMonthlyRepaymentSchedule(
 
     const startOffset =
       paidThisMonth || (currentDay > clampedDueDay && createdInSameMonthAfterDue) ? 1 : 0
+
+    // 优先使用用户维护的「按月精确账单计划」（花呗/白条/金条等多笔小分期叠加场景）
+    const customEntries = debt.customMonthlyPlan
+      ? Object.entries(debt.customMonthlyPlan)
+          .filter(([k, v]) => /^\d{4}-\d{2}$/.test(k) && Number.isFinite(v) && v > 0)
+          .map(([k, v]) => ({ key: k, offset: monthKeyToOffset(k), amount: round2(v) }))
+          .filter((e) => e.offset >= startOffset)
+          .sort((a, b) => a.offset - b.offset)
+      : []
+
+    if (customEntries.length > 0) {
+      const customByMonth = new Map<
+        string,
+        { amount: number; remainingPrincipalAfter: number; remainingMonths: number; isFinal: boolean }
+      >()
+      const monthlyRate = Math.max(0, debt.apr) / 100 / 12
+      let bal = debt.remainingPrincipal
+      customEntries.forEach((entry, idx) => {
+        const isFinal = idx === customEntries.length - 1
+        const monthInt = bal * monthlyRate
+        const prinPaid = Math.max(0, entry.amount - monthInt)
+        bal = isFinal ? 0 : Math.max(0, round2(bal - prinPaid))
+        customByMonth.set(entry.key, {
+          amount: entry.amount,
+          remainingPrincipalAfter: bal,
+          remainingMonths: customEntries.length - idx,
+          isFinal
+        })
+      })
+      const lastOffset = customEntries[customEntries.length - 1].offset
+      if (lastOffset > maxAmortizingEndOffset) {
+        maxAmortizingEndOffset = lastOffset
+      }
+      seriesList.push({
+        debt,
+        startOffset: customEntries[0].offset,
+        isInterestOnly: false,
+        isCustomPlan: true,
+        monthlyInterestOnlyPay: 0,
+        payments: [],
+        customByMonth
+      })
+      continue
+    }
 
     const monthlyRate = Math.max(0, debt.apr) / 100 / 12
     const firstMonthInterest = round2(debt.remainingPrincipal * monthlyRate)
@@ -741,6 +822,7 @@ export function buildMonthlyRepaymentSchedule(
         debt,
         startOffset,
         isInterestOnly: true,
+        isCustomPlan: false,
         monthlyInterestOnlyPay: interestPay,
         payments: []
       })
@@ -771,6 +853,7 @@ export function buildMonthlyRepaymentSchedule(
       debt,
       startOffset,
       isInterestOnly: false,
+      isCustomPlan: false,
       monthlyInterestOnlyPay: 0,
       payments
     })
@@ -816,7 +899,26 @@ export function buildMonthlyRepaymentSchedule(
       const clampedDay = Math.min(s.debt.dueDay, daysInThisMonth)
       const dueDateLabel = `${String(month).padStart(2, '0')}月${String(clampedDay).padStart(2, '0')}日`
 
-      if (s.isInterestOnly) {
+      if (s.isCustomPlan && s.customByMonth) {
+        const c = s.customByMonth.get(monthKey)
+        if (c) {
+          if (c.isFinal) paidOffNames.push(s.debt.name)
+          items.push({
+            debtId: s.debt.id,
+            name: s.debt.name,
+            platform: s.debt.platform,
+            dueDay: clampedDay,
+            dueDateLabel,
+            amount: c.amount,
+            remainingPrincipalAfter: c.remainingPrincipalAfter,
+            remainingMonths: c.remainingMonths,
+            isFinalMonth: c.isFinal,
+            isInterestOnly: false,
+            isCustomPlan: true,
+            apr: s.debt.apr
+          })
+        }
+      } else if (s.isInterestOnly) {
         items.push({
           debtId: s.debt.id,
           name: s.debt.name,

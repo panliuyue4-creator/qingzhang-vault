@@ -31,11 +31,79 @@ const statusFilter = ref<'active' | 'paid_off'>('active')
 const editorOpen = ref(false)
 const batchOpen = ref(false)
 const batchJsonText = ref('')
-const skipDuplicateNames = ref(true)
+const duplicateStrategy = ref<'merge' | 'skip'>('merge')
 const batchError = ref('')
 const repayModalDebt = ref<DebtItem | null>(null)
 const repayAmount = ref('')
 const repayNote = ref('')
+
+// 编辑债务时的「按月精确账单计划」辅助状态
+const showCustomPlanEditor = ref(false)
+const customPlanRows = ref<Array<{ month: string; amount: number }>>([])
+const customPlanQuickPaste = ref('')
+
+function sanitizeMonthlyPlan(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const out: Record<string, number> = {}
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const key = k.trim()
+    const num = Number(v)
+    if (/^\d{4}-\d{2}$/.test(key) && Number.isFinite(num) && num > 0) {
+      out[key] = Math.round(num * 100) / 100
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+function parseCustomPlanPaste() {
+  const lines = customPlanQuickPaste.value
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  if (lines.length === 0) return
+
+  const map = new Map<string, number>(
+    customPlanRows.value.filter((r) => /^\d{4}-\d{2}$/.test(r.month) && r.amount > 0).map((r) => [r.month, r.amount])
+  )
+  let added = 0
+  for (const line of lines) {
+    const dateMatch = line.match(/(20\d{2})\s*[-/年.]\s*(\d{1,2})(?:\s*[-/月.]\s*\d{1,2}日?)?/)
+    if (!dateMatch) continue
+    const monthKey = `${dateMatch[1]}-${String(Number(dateMatch[2])).padStart(2, '0')}`
+    const rest = line.slice((dateMatch.index ?? 0) + dateMatch[0].length)
+    const amtMatch = rest.match(/(\d+(?:,\d{3})*(?:\.\d{1,2})?)/)
+    if (!amtMatch) continue
+    const amount = Number.parseFloat(amtMatch[1].replace(/,/g, ''))
+    if (Number.isFinite(amount) && amount > 0) {
+      map.set(monthKey, Math.round(amount * 100) / 100)
+      added++
+    }
+  }
+  if (added === 0) {
+    store.showToast('未识别到“月份 + 金额”，示例格式：2027-01 2902.69', 'warning')
+    return
+  }
+  customPlanRows.value = [...map.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([month, amount]) => ({ month, amount }))
+  customPlanQuickPaste.value = ''
+  store.showToast(`已自动解析 ${added} 个月的精确账单`, 'success')
+}
+
+function addCustomPlanRow() {
+  const last = customPlanRows.value[customPlanRows.value.length - 1]
+  let nextMonth = '2027-01'
+  if (last && /^\d{4}-\d{2}$/.test(last.month)) {
+    const [y, m] = last.month.split('-').map(Number)
+    const d = new Date(y, m, 1)
+    nextMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  }
+  customPlanRows.value.push({ month: nextMonth, amount: Number(form.monthlyPayment) || 0 })
+}
+
+function removeCustomPlanRow(idx: number) {
+  customPlanRows.value.splice(idx, 1)
+}
 
 type BatchDebtDraft = Omit<DebtItem, 'id' | 'createdAt' | 'updatedAt'> & { isDupName: boolean }
 
@@ -77,6 +145,14 @@ const parsedBatchDebts = computed<BatchDebtDraft[]>(() => {
         const repaymentMethod: RepaymentMethod = validMethods.includes(item.repaymentMethod)
           ? item.repaymentMethod
           : 'custom'
+        const customMonthlyPlan = sanitizeMonthlyPlan(item.customMonthlyPlan)
+        const planValues = customMonthlyPlan
+          ? Object.entries(customMonthlyPlan).sort((a, b) => a[0].localeCompare(b[0]))
+          : []
+        const monthlyPayment =
+          Math.max(0, Number(item.monthlyPayment ?? 0) || 0) ||
+          (planValues.length > 0 ? planValues[0][1] : 0)
+
         return {
           name,
           platform: String(item.platform || '其他平台').trim(),
@@ -85,14 +161,15 @@ const parsedBatchDebts = computed<BatchDebtDraft[]>(() => {
           totalPrincipal,
           remainingPrincipal,
           apr: Math.max(0, Number(item.apr ?? 0) || 0),
-          monthlyPayment: Math.max(0, Number(item.monthlyPayment ?? 0) || 0),
+          monthlyPayment,
           dueDay: Math.min(31, Math.max(1, Number(item.dueDay ?? 1) || 1)),
           statementDay: item.statementDay ? Number(item.statementDay) : undefined,
-          totalPeriods: Math.max(1, Number(item.totalPeriods ?? 12) || 12),
+          totalPeriods: Math.max(1, Number(item.totalPeriods ?? (planValues.length || 12)) || 12),
           paidPeriods: Math.max(0, Number(item.paidPeriods ?? 0) || 0),
           creditLimit: item.creditLimit ? Number(item.creditLimit) : undefined,
           autoDeduct: Boolean(item.autoDeduct),
           status: remainingPrincipal <= 0 ? 'paid_off' : 'active',
+          customMonthlyPlan,
           note: item.note ? String(item.note).trim() : undefined,
           isDupName: existingNames.has(name)
         }
@@ -104,7 +181,7 @@ const parsedBatchDebts = computed<BatchDebtDraft[]>(() => {
 })
 
 const importableBatchDebts = computed(() =>
-  parsedBatchDebts.value.filter((d) => !(skipDuplicateNames.value && d.isDupName))
+  parsedBatchDebts.value.filter((d) => !(duplicateStrategy.value === 'skip' && d.isDupName))
 )
 
 async function pasteBatchFromClipboard() {
@@ -119,11 +196,31 @@ async function pasteBatchFromClipboard() {
 function confirmBatchImport() {
   const list = importableBatchDebts.value
   if (list.length === 0) return
+  let updatedCount = 0
+  let addedCount = 0
   for (const item of list) {
     const { isDupName: _ignored, ...payload } = item
-    store.upsertDebt(payload)
+    const existing = store.vault.debts.find((d) => d.name.trim() === payload.name.trim())
+    if (existing && duplicateStrategy.value === 'merge') {
+      store.upsertDebt({
+        ...existing,
+        ...payload,
+        id: existing.id,
+        customMonthlyPlan: payload.customMonthlyPlan ?? existing.customMonthlyPlan
+      })
+      updatedCount++
+    } else {
+      store.upsertDebt(payload)
+      addedCount++
+    }
   }
-  store.showToast(`已加密导入 ${list.length} 笔负债记录`, 'success')
+  const msg =
+    updatedCount > 0 && addedCount > 0
+      ? `已更新 ${updatedCount} 笔、新增 ${addedCount} 笔债务`
+      : updatedCount > 0
+        ? `已精准覆盖更新 ${updatedCount} 笔债务（含按月账单）`
+        : `已加密导入 ${addedCount} 笔负债记录`
+  store.showToast(msg, 'success')
   batchJsonText.value = ''
   batchOpen.value = false
 }
@@ -178,6 +275,9 @@ function openCreateModal() {
   form.autoDeduct = false
   form.status = 'active'
   form.note = ''
+  customPlanRows.value = []
+  customPlanQuickPaste.value = ''
+  showCustomPlanEditor.value = false
   editorOpen.value = true
 }
 
@@ -199,6 +299,13 @@ function openEditModal(debt: DebtItem) {
   form.autoDeduct = debt.autoDeduct
   form.status = debt.status
   form.note = debt.note ?? ''
+  customPlanRows.value = debt.customMonthlyPlan
+    ? Object.entries(debt.customMonthlyPlan)
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([month, amount]) => ({ month, amount }))
+    : []
+  customPlanQuickPaste.value = ''
+  showCustomPlanEditor.value = customPlanRows.value.length > 0
   editorOpen.value = true
 }
 
@@ -233,6 +340,16 @@ function onRepaymentMethodChange() {
 
 function saveDebt() {
   if (!form.name.trim()) return
+  const planObj: Record<string, number> = {}
+  for (const r of customPlanRows.value) {
+    const m = r.month.trim()
+    const amt = Number(r.amount)
+    if (/^\d{4}-\d{2}$/.test(m) && Number.isFinite(amt) && amt > 0) {
+      planObj[m] = Math.round(amt * 100) / 100
+    }
+  }
+  const customMonthlyPlan = Object.keys(planObj).length > 0 ? planObj : undefined
+
   store.upsertDebt({
     id: form.id,
     name: form.name.trim(),
@@ -250,10 +367,10 @@ function saveDebt() {
     creditLimit: Number(form.creditLimit) > 0 ? Number(form.creditLimit) : undefined,
     autoDeduct: form.autoDeduct,
     status: Number(form.remainingPrincipal) <= 0 ? 'paid_off' : form.status,
+    customMonthlyPlan,
     note: form.note.trim() || undefined
   })
 
-  // 如果勾选了自动扣款且是新建，可提示用户或自动补充周期规则
   store.showToast(form.id ? '债务信息已加密更新' : '新债务已加密入库', 'success')
   editorOpen.value = false
 }
@@ -628,6 +745,69 @@ function progressPercent(debt: DebtItem): number {
               <label class="block text-xs font-medium text-slate-500 mb-1">备注</label>
               <input v-model="form.note" type="text" placeholder="例如：绑定招行8821自动扣款 / 可提前结清无违约金" class="fin-input" />
             </div>
+
+            <!-- 按月精确账单计划（选填：适配花呗/白条/金条等多笔分期逐月变动） -->
+            <div class="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.025] p-3.5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                    按月精确账单（选填 · {{ customPlanRows.length }} 个月）
+                  </div>
+                  <div class="text-[11px] text-slate-500">
+                    花呗/白条/金条等每月金额不同时填写，按月总表与首页待还将按此精确展示
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="text-xs font-medium text-brand-500 hover:underline shrink-0"
+                  @click="showCustomPlanEditor = !showCustomPlanEditor"
+                >
+                  {{ showCustomPlanEditor ? '收起' : '配置按月账单' }}
+                </button>
+              </div>
+
+              <div v-if="showCustomPlanEditor" class="space-y-3 pt-1">
+                <div class="space-y-1.5">
+                  <textarea
+                    v-model="customPlanQuickPaste"
+                    rows="3"
+                    placeholder="支持从 Excel 或账单多行粘贴，每行“月份 金额”，例如：&#10;2027-01 2902.69&#10;2027-02 2778.06&#10;2027-03 2462.69"
+                    class="fin-input text-xs font-mono"
+                  ></textarea>
+                  <div class="flex justify-between items-center gap-2">
+                    <button type="button" class="text-[11px] text-brand-500 hover:underline" @click="addCustomPlanRow">
+                      + 手动加一个月
+                    </button>
+                    <button
+                      type="button"
+                      class="fin-btn-secondary text-xs !py-1.5 !px-3"
+                      :disabled="!customPlanQuickPaste.trim()"
+                      @click="parseCustomPlanPaste"
+                    >
+                      一键解析填充
+                    </button>
+                  </div>
+                </div>
+
+                <div v-if="customPlanRows.length > 0" class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  <div
+                    v-for="(row, rIdx) in customPlanRows"
+                    :key="rIdx"
+                    class="flex items-center gap-2"
+                  >
+                    <input v-model="row.month" type="month" class="fin-input !py-1.5 text-xs num flex-1" />
+                    <input v-model.number="row.amount" type="number" step="0.01" placeholder="当月应还" class="fin-input !py-1.5 text-xs num w-28 text-right" />
+                    <button
+                      type="button"
+                      class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 shrink-0"
+                      @click="removeCustomPlanRow(rIdx)"
+                    >
+                      <Trash2 class="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5 bg-slate-50/70 dark:bg-slate-900">
@@ -708,27 +888,47 @@ function progressPercent(debt: DebtItem): number {
               {{ batchError }}
             </div>
 
-            <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
-              <input v-model="skipDuplicateNames" type="checkbox" class="rounded text-brand-500" />
-              <span>自动跳过与当前台账同名的债务（防止重复导入）</span>
-            </label>
+            <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input v-model="duplicateStrategy" type="radio" value="merge" class="text-brand-500" />
+                <span>同名债务自动覆盖更新（推荐，保留原流水并写入按月精确账单）</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input v-model="duplicateStrategy" type="radio" value="skip" class="text-brand-500" />
+                <span>跳过同名债务</span>
+              </label>
+            </div>
 
             <!-- 实时解析预览 -->
             <div v-if="parsedBatchDebts.length > 0" class="space-y-2">
               <div class="text-xs font-semibold text-slate-400">
-                识别到 {{ parsedBatchDebts.length }} 笔，本次将导入 {{ importableBatchDebts.length }} 笔：
+                识别到 {{ parsedBatchDebts.length }} 笔，本次将写入/更新 {{ importableBatchDebts.length }} 笔：
               </div>
               <div class="divide-y divide-slate-100 dark:divide-white/[0.07] rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden">
                 <div
                   v-for="(d, idx) in parsedBatchDebts"
                   :key="idx"
-                  :class="['px-4 py-3 flex items-center justify-between gap-3 text-xs', skipDuplicateNames && d.isDupName ? 'opacity-45 bg-slate-50 dark:bg-[#0d1017]' : '']"
+                  :class="['px-4 py-3 flex items-center justify-between gap-3 text-xs', duplicateStrategy === 'skip' && d.isDupName ? 'opacity-45 bg-slate-50 dark:bg-[#0d1017]' : '']"
                 >
                   <div class="min-w-0">
-                    <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
                       <span>{{ d.name }}</span>
-                      <span v-if="d.isDupName" class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[10px]">
-                        台账已有同名
+                      <span
+                        v-if="d.isDupName"
+                        :class="[
+                          'px-1.5 py-0.5 rounded text-[10px]',
+                          duplicateStrategy === 'merge'
+                            ? 'bg-brand-500/15 text-brand-500 dark:text-brand-400'
+                            : 'bg-amber-500/15 text-amber-400'
+                        ]"
+                      >
+                        {{ duplicateStrategy === 'merge' ? '将覆盖更新' : '同名跳过' }}
+                      </span>
+                      <span
+                        v-if="d.customMonthlyPlan"
+                        class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px]"
+                      >
+                        含 {{ Object.keys(d.customMonthlyPlan).length }} 月精确账单
                       </span>
                     </div>
                     <div class="text-slate-400 mt-0.5 num">
@@ -737,7 +937,7 @@ function progressPercent(debt: DebtItem): number {
                   </div>
                   <div class="text-right shrink-0 num">
                     <div class="font-semibold text-slate-900 dark:text-white">剩 ¥{{ d.remainingPrincipal.toLocaleString('zh-CN') }}</div>
-                    <div class="text-slate-400">月供 ¥{{ d.monthlyPayment.toLocaleString('zh-CN') }}</div>
+                    <div class="text-slate-400">首月 ¥{{ d.monthlyPayment.toLocaleString('zh-CN') }}</div>
                   </div>
                 </div>
               </div>
