@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
     </header>
 
     <!-- 主内容区 -->
-    <main class="flex-1 lg:pl-64 pb-24 lg:pb-12">
+    <main class="flex-1 lg:pl-64 pb-28 lg:pb-12">
       <div class="max-w-6xl mx-auto px-3.5 sm:px-7 lg:px-10 py-4 sm:py-7">
         <DashboardView v-if="store.activeTab === 'dashboard'" />
         <DebtsView v-else-if="store.activeTab === 'debts'" />

@@ -257,7 +257,11 @@ export function buildLifePlanReport(
   const profile = vault.lifeProfile ?? createDefaultLifeProfile()
   const career = profile.career ?? createDefaultCareerProfile()
   const currentYear = now.getFullYear()
-  const liquidAssets = round2(vault.accounts.reduce((s, a) => s + a.balance, 0))
+  const accountAssets = round2(vault.accounts.reduce((s, a) => s + a.balance, 0))
+  const liquidAssets =
+    vault.settings.openingCash !== undefined
+      ? round2(Math.max(0, health.currentCashBalance))
+      : round2(Math.max(accountAssets, health.currentCashBalance))
   const totalDebt = health.totalDebt
   const currentNetWorth = round2(liquidAssets - totalDebt)
 

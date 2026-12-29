@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { EChartsOption } from 'echarts'
 import {
   CheckCircle2,
@@ -7,7 +7,10 @@ import {
   Plus,
   Clock,
   Shield,
-  Briefcase
+  Briefcase,
+  ChevronDown,
+  ChevronUp,
+  Wallet
 } from 'lucide-vue-next'
 import { useVaultStore } from '@/stores/vaultStore'
 import EChartBox from '@/components/EChartBox.vue'
@@ -19,9 +22,27 @@ const privacy = computed(() => store.vault.settings.privacyMode)
 const isDark = computed(() => store.vault.settings.theme === 'dark')
 const h = computed(() => store.health)
 
+const scheduleFilter = ref<'unpaid' | 'paid'>('unpaid')
+const showAllSchedule = ref(false)
+const SCHEDULE_PREVIEW_LIMIT = 4
+
+const unpaidSchedule = computed(() => h.value.upcomingDebts.filter((u) => !u.paidThisMonth))
+const paidSchedule = computed(() => h.value.upcomingDebts.filter((u) => u.paidThisMonth))
+const filteredSchedule = computed(() =>
+  scheduleFilter.value === 'unpaid' ? unpaidSchedule.value : paidSchedule.value
+)
+const visibleSchedule = computed(() =>
+  showAllSchedule.value
+    ? filteredSchedule.value
+    : filteredSchedule.value.slice(0, SCHEDULE_PREVIEW_LIMIT)
+)
+const hiddenScheduleCount = computed(() =>
+  Math.max(0, filteredSchedule.value.length - visibleSchedule.value.length)
+)
+
 const debtPaidProgress = computed(() => {
   if (h.value.totalMonthlyDebtDue <= 0) return 100
-  return Math.min(100, Math.round((h.value.paidDebtThisMonth / h.value.totalMonthlyDebtDue) * 100))
+  return Math.min(100, Math.round((h.value.paidLinkedDebtThisMonth / h.value.totalMonthlyDebtDue) * 100))
 })
 
 const cashflowSegments = computed(() => {
@@ -194,6 +215,28 @@ function quickRepay(debtId: string, amount: number, name: string) {
             <span>自由 <strong class="text-emerald-300 num">{{ formatCurrency(h.freeCashflowBudget, privacy) }}</strong></span>
             <span>偿债比 <strong class="text-white num">{{ h.dtiRatio }}%</strong></span>
           </div>
+
+          <button
+            type="button"
+            class="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] px-3 py-1.5 text-[11px] text-slate-300 transition text-left"
+            @click="store.activeTab = 'cashflow'"
+          >
+            <span class="inline-flex items-center gap-1 text-slate-400">
+              <Wallet class="w-3.5 h-3.5 text-brand-400" />
+              实时可用余额
+            </span>
+            <strong :class="['num font-semibold', h.currentCashBalance < 0 ? 'text-rose-300' : 'text-white']">
+              {{ formatCurrency(h.currentCashBalance, privacy) }}
+            </strong>
+            <span class="text-slate-500">·</span>
+            <span :class="['num font-medium', h.cashCoverageGap < 0 ? 'text-rose-300' : 'text-emerald-300']">
+              {{
+                h.cashCoverageGap < 0
+                  ? `待还资金缺口 ${formatCurrency(Math.abs(h.cashCoverageGap), privacy)}`
+                  : `覆盖待还后余 ${formatCurrency(h.cashCoverageGap, privacy)}`
+              }}
+            </span>
+          </button>
         </div>
 
         <div class="grid grid-cols-2 sm:flex items-center gap-2.5 shrink-0">
@@ -263,9 +306,9 @@ function quickRepay(debtId: string, amount: number, name: string) {
       </div>
 
       <div class="fin-card p-4 sm:p-5">
-        <div class="text-[11px] sm:text-xs text-slate-400">本月已还进度</div>
+        <div class="text-[11px] sm:text-xs text-slate-400">本月台账已还</div>
         <div class="mt-1.5 text-lg sm:text-2xl font-bold num text-slate-900 dark:text-white truncate">
-          {{ formatCurrency(h.paidDebtThisMonth, privacy) }}
+          {{ formatCurrency(h.paidLinkedDebtThisMonth, privacy) }}
         </div>
         <div class="mt-2 space-y-1">
           <div class="h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
@@ -274,6 +317,9 @@ function quickRepay(debtId: string, amount: number, name: string) {
           <div class="flex justify-between text-[10px] sm:text-[11px] text-slate-500 num">
             <span>{{ debtPaidProgress }}%</span>
             <span>待 {{ formatCompactCurrency(h.remainingDebtDueThisMonth, privacy) }}</span>
+          </div>
+          <div v-if="h.extraDebtPaidThisMonth > 0" class="text-[10px] text-slate-400 num truncate">
+            另有台账外还债 {{ formatCompactCurrency(h.extraDebtPaidThisMonth, privacy) }}
           </div>
         </div>
       </div>
@@ -387,65 +433,113 @@ function quickRepay(debtId: string, amount: number, name: string) {
       </div>
 
       <div class="xl:col-span-5 fin-card p-5 space-y-3.5">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2">
           <h2 class="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">本月还款日程</h2>
-          <button
-            type="button"
-            class="text-xs font-medium text-brand-500 dark:text-brand-400 hover:underline"
-            @click="store.activeTab = 'debts'"
-          >
-            全部负债
-          </button>
+          <div class="flex items-center gap-2">
+            <div class="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-white/[0.06] text-[11px]">
+              <button
+                type="button"
+                :class="[
+                  'px-2 py-0.5 rounded-md font-medium transition whitespace-nowrap',
+                  scheduleFilter === 'unpaid'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
+                ]"
+                @click="scheduleFilter = 'unpaid'; showAllSchedule = false"
+              >
+                待还 {{ unpaidSchedule.length }}
+              </button>
+              <button
+                type="button"
+                :class="[
+                  'px-2 py-0.5 rounded-md font-medium transition whitespace-nowrap',
+                  scheduleFilter === 'paid'
+                    ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
+                ]"
+                @click="scheduleFilter = 'paid'; showAllSchedule = false"
+              >
+                已还 {{ paidSchedule.length }}
+              </button>
+            </div>
+            <button
+              type="button"
+              class="text-xs font-medium text-brand-500 dark:text-brand-400 hover:underline whitespace-nowrap"
+              @click="store.activeTab = 'debts'"
+            >
+              全部
+            </button>
+          </div>
         </div>
 
         <div v-if="h.upcomingDebts.length === 0" class="py-8 text-center text-xs text-slate-500">
           暂无活跃债务记录
         </div>
 
-        <div v-else class="divide-y divide-slate-100 dark:divide-white/[0.06]">
-          <div
-            v-for="item in h.upcomingDebts"
-            :key="item.debt.id"
-            class="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-          >
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white truncate">{{ item.debt.name }}</span>
-                <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/[0.07] text-[10px] font-medium text-slate-600 dark:text-slate-300 num shrink-0">
-                  {{ item.nextDueDateLabel }}
-                </span>
-                <span v-if="item.paidThisMonth" class="inline-flex items-center gap-0.5 text-[11px] text-emerald-500 dark:text-emerald-400 shrink-0">
-                  <CheckCircle2 class="w-3 h-3" /> 本月已还
-                </span>
-                <span v-else-if="item.daysUntilDue < 0" class="text-[11px] font-medium text-rose-500 dark:text-rose-400 shrink-0">
-                  逾期 {{ Math.abs(item.daysUntilDue) }} 天
-                </span>
-                <span v-else-if="item.daysUntilDue <= 3" class="text-[11px] font-medium text-amber-500 dark:text-amber-400 shrink-0">
-                  {{ item.daysUntilDue === 0 ? '今日到期' : `${item.daysUntilDue} 天后` }}
-                </span>
-                <span v-else class="text-[11px] text-slate-500 shrink-0 num">
-                  {{ item.daysUntilDue }} 天后
-                </span>
-              </div>
-              <div class="text-[11px] text-slate-500 mt-0.5 num truncate">
-                {{ item.debt.platform }} · 年化 {{ item.debt.apr }}% · 剩 {{ formatCurrency(item.debt.remainingPrincipal, privacy) }}
-              </div>
-            </div>
+        <div v-else-if="filteredSchedule.length === 0" class="py-7 text-center text-xs text-slate-500">
+          {{ scheduleFilter === 'unpaid' ? '太棒了，本月台账账单已全部还清！' : '本月暂未标记已还账单' }}
+        </div>
 
-            <div class="text-right shrink-0">
-              <div class="text-xs sm:text-sm font-semibold num text-slate-900 dark:text-white">
-                {{ formatCurrency(item.debt.monthlyPayment, privacy) }}
+        <div v-else class="space-y-2.5">
+          <div class="divide-y divide-slate-100 dark:divide-white/[0.06]">
+            <div
+              v-for="item in visibleSchedule"
+              :key="item.debt.id"
+              class="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+            >
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white truncate">{{ item.debt.name }}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/[0.07] text-[10px] font-medium text-slate-600 dark:text-slate-300 num shrink-0">
+                    {{ item.nextDueDateLabel }}
+                  </span>
+                  <span v-if="item.paidThisMonth" class="inline-flex items-center gap-0.5 text-[11px] text-emerald-500 dark:text-emerald-400 shrink-0">
+                    <CheckCircle2 class="w-3 h-3" /> 已还
+                  </span>
+                  <span v-else-if="item.daysUntilDue < 0" class="text-[11px] font-medium text-rose-500 dark:text-rose-400 shrink-0">
+                    逾期 {{ Math.abs(item.daysUntilDue) }} 天
+                  </span>
+                  <span v-else-if="item.daysUntilDue <= 3" class="text-[11px] font-medium text-amber-500 dark:text-amber-400 shrink-0">
+                    {{ item.daysUntilDue === 0 ? '今日到期' : `${item.daysUntilDue} 天后` }}
+                  </span>
+                  <span v-else class="text-[11px] text-slate-500 shrink-0 num">
+                    {{ item.daysUntilDue }} 天后
+                  </span>
+                </div>
+                <div class="text-[11px] text-slate-500 mt-0.5 num truncate">
+                  {{ item.debt.platform }} · 年化 {{ item.debt.apr }}% · 剩 {{ formatCurrency(item.debt.remainingPrincipal, privacy) }}
+                </div>
               </div>
-              <button
-                v-if="!item.paidThisMonth"
-                type="button"
-                class="mt-0.5 text-[11px] font-medium text-brand-400 hover:underline"
-                @click="quickRepay(item.debt.id, item.debt.monthlyPayment, item.debt.name)"
-              >
-                标记已还
-              </button>
+
+              <div class="text-right shrink-0">
+                <div class="text-xs sm:text-sm font-semibold num text-slate-900 dark:text-white">
+                  {{ formatCurrency(item.debt.monthlyPayment, privacy) }}
+                </div>
+                <button
+                  v-if="!item.paidThisMonth"
+                  type="button"
+                  class="mt-0.5 text-[11px] font-medium text-brand-500 dark:text-brand-400 hover:underline"
+                  @click="quickRepay(item.debt.id, item.debt.monthlyPayment, item.debt.name)"
+                >
+                  标记已还
+                </button>
+              </div>
             </div>
           </div>
+
+          <button
+            v-if="filteredSchedule.length > SCHEDULE_PREVIEW_LIMIT"
+            type="button"
+            class="w-full py-2 rounded-xl bg-slate-100/80 dark:bg-white/[0.04] hover:bg-slate-200/70 dark:hover:bg-white/[0.08] text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center justify-center gap-1 transition"
+            @click="showAllSchedule = !showAllSchedule"
+          >
+            <template v-if="!showAllSchedule">
+              展开剩余 {{ hiddenScheduleCount }} 笔账单 <ChevronDown class="w-3.5 h-3.5" />
+            </template>
+            <template v-else>
+              收起部分账单 <ChevronUp class="w-3.5 h-3.5" />
+            </template>
+          </button>
         </div>
       </div>
     </div>

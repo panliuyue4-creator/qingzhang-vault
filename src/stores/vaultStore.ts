@@ -85,6 +85,7 @@ export const useVaultStore = defineStore('vault', () => {
   const activeTab = ref<NavTab>('dashboard')
   const quickAddModalOpen = ref(false)
   const quickAddPrefill = ref<Partial<Omit<TransactionItem, 'id' | 'createdAt'>> | null>(null)
+  const editingTransaction = ref<TransactionItem | null>(null)
   const pendingRawQuickText = ref<string | null>(null)
   const toastMessage = ref<{ text: string; tone: 'success' | 'warning' | 'error' | 'info' } | null>(null)
 
@@ -395,36 +396,94 @@ export const useVaultStore = defineStore('vault', () => {
     schedulePersist()
   }
 
-  function recordDebtRepayment(
-    debtId: string,
-    amount: number,
-    date = getTodayStr(),
-    note?: string,
-    source: TransactionItem['source'] = 'manual'
-  ) {
-    const debt = vault.value.debts.find((d) => d.id === debtId)
-    if (!debt || amount <= 0) return
+  function findMatchingAccount(platform: string): AccountPlatform | undefined {
+    const raw = (platform || '').trim().toLowerCase()
+    if (!raw) return undefined
+    // 1. 精确名称匹配
+    const exact = vault.value.accounts.find((a) => a.name.trim().toLowerCase() === raw)
+    if (exact) return exact
+    // 2. 包含关系匹配（如“招商银行”匹配“招商银行工资卡”）
+    const partial = vault.value.accounts.find((a) => {
+      const n = a.name.trim().toLowerCase()
+      return n.length >= 2 && (raw.includes(n) || n.includes(raw))
+    })
+    if (partial) return partial
+    // 3. 微信 / 支付宝常用支付渠道自动对应
+    if (raw.includes('微信')) return vault.value.accounts.find((a) => a.type === 'wechat')
+    if (raw.includes('支付宝') || raw.includes('余额宝')) return vault.value.accounts.find((a) => a.type === 'alipay')
+    return undefined
+  }
 
-    // 粗算当期利息与本金冲减，保证剩余本金变动真实
+  function applyAccountBalanceDelta(
+    platform: string,
+    type: TransactionItem['type'],
+    amount: number,
+    date: string,
+    direction: 1 | -1
+  ) {
+    const openingDate = vault.value.settings.openingDate?.trim()
+    if (openingDate && date < openingDate) return
+    const acc = findMatchingAccount(platform)
+    if (!acc || !Number.isFinite(amount) || amount <= 0) return
+    const sign = type === 'income' ? 1 : -1
+    acc.balance = Math.round((acc.balance + sign * amount * direction) * 100) / 100
+  }
+
+  function applyDebtPrincipalChange(debtId: string, amount: number): number {
+    const debt = vault.value.debts.find((d) => d.id === debtId)
+    if (!debt || amount <= 0) return 0
     const monthInterest = (debt.remainingPrincipal * (debt.apr / 100)) / 12
     const principalDeduction = Math.min(
       debt.remainingPrincipal,
       Math.round((amount > monthInterest ? amount - monthInterest : amount) * 100) / 100
     )
-    debt.remainingPrincipal = Math.max(0, Math.round((debt.remainingPrincipal - principalDeduction) * 100) / 100)
+    debt.remainingPrincipal = Math.max(
+      0,
+      Math.round((debt.remainingPrincipal - principalDeduction) * 100) / 100
+    )
     debt.paidPeriods = Math.min(debt.totalPeriods, debt.paidPeriods + 1)
     if (debt.remainingPrincipal <= 0.01) {
       debt.remainingPrincipal = 0
       debt.status = 'paid_off'
     }
     debt.updatedAt = new Date().toISOString()
+    return principalDeduction
+  }
+
+  function revertDebtPrincipalChange(debtId: string, restoreAmount: number): DebtItem | undefined {
+    const debt = vault.value.debts.find((d) => d.id === debtId)
+    if (!debt) return undefined
+    debt.remainingPrincipal = Math.min(
+      debt.totalPrincipal > 0 ? debt.totalPrincipal : debt.remainingPrincipal + restoreAmount,
+      Math.round((debt.remainingPrincipal + restoreAmount) * 100) / 100
+    )
+    debt.paidPeriods = Math.max(0, debt.paidPeriods - 1)
+    if (debt.remainingPrincipal > 0) {
+      debt.status = 'active'
+    }
+    debt.updatedAt = new Date().toISOString()
+    return debt
+  }
+
+  function recordDebtRepayment(
+    debtId: string,
+    amount: number,
+    date = getTodayStr(),
+    note?: string,
+    source: TransactionItem['source'] = 'manual',
+    payPlatform?: string
+  ) {
+    const debt = vault.value.debts.find((d) => d.id === debtId)
+    if (!debt || amount <= 0) return
+
+    const principalDeduction = applyDebtPrincipalChange(debtId, amount)
 
     addTransaction({
       type: 'debt_payment',
       amount,
       date,
       category: '债务还款',
-      platform: debt.platform,
+      platform: payPlatform?.trim() || debt.platform,
       merchant: `还款 · ${debt.name}`,
       linkedDebtId: debt.id,
       principalDeducted: principalDeduction,
@@ -447,7 +506,8 @@ export const useVaultStore = defineStore('vault', () => {
 
   // ==================== 交易流水（手动 & 自动 & 导入） ====================
   function addTransaction(
-    payload: Omit<TransactionItem, 'id' | 'createdAt' | 'fingerprint'> & { fingerprint?: string }
+    payload: Omit<TransactionItem, 'id' | 'createdAt' | 'fingerprint'> & { fingerprint?: string },
+    syncAccount = true
   ) {
     const now = new Date()
     const tx: TransactionItem = {
@@ -463,8 +523,62 @@ export const useVaultStore = defineStore('vault', () => {
     }
     vault.value.transactions.unshift(tx)
     vault.value.transactions.sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')))
+    if (syncAccount) {
+      applyAccountBalanceDelta(tx.platform, tx.type, tx.amount, tx.date, 1)
+    }
     schedulePersist()
     return tx
+  }
+
+  function updateTransaction(
+    txId: string,
+    patch: Partial<Omit<TransactionItem, 'id' | 'createdAt'>>
+  ) {
+    const idx = vault.value.transactions.findIndex((t) => t.id === txId)
+    if (idx < 0) return
+    const prev = vault.value.transactions[idx]
+
+    // 1. 回滚旧流水对应的账户余额与债务本金
+    applyAccountBalanceDelta(prev.platform, prev.type, prev.amount, prev.date, -1)
+    if (prev.type === 'debt_payment' && prev.linkedDebtId) {
+      revertDebtPrincipalChange(prev.linkedDebtId, prev.principalDeducted ?? prev.amount)
+    }
+
+    // 2. 合并更新并重新计算本金冲减与账户余额
+    const nextType = patch.type ?? prev.type
+    const nextAmount = patch.amount ?? prev.amount
+    const nextLinkedDebtId =
+      nextType === 'debt_payment'
+        ? patch.linkedDebtId !== undefined
+          ? patch.linkedDebtId || undefined
+          : prev.linkedDebtId
+        : undefined
+    const nextPrincipalDeducted =
+      nextType === 'debt_payment' && nextLinkedDebtId
+        ? applyDebtPrincipalChange(nextLinkedDebtId, nextAmount)
+        : undefined
+
+    const nextTx: TransactionItem = {
+      ...prev,
+      ...patch,
+      type: nextType,
+      amount: nextAmount,
+      linkedDebtId: nextLinkedDebtId,
+      principalDeducted: nextPrincipalDeducted,
+      excludeFromDailyLimit:
+        nextType === 'expense' ? Boolean(patch.excludeFromDailyLimit ?? prev.excludeFromDailyLimit) : undefined,
+      fingerprint: buildFingerprint(
+        patch.date ?? prev.date,
+        nextAmount,
+        nextType,
+        patch.merchant ?? prev.merchant
+      )
+    }
+
+    vault.value.transactions[idx] = nextTx
+    vault.value.transactions.sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')))
+    applyAccountBalanceDelta(nextTx.platform, nextTx.type, nextTx.amount, nextTx.date, 1)
+    schedulePersist()
   }
 
   function batchImportTransactions(
@@ -473,20 +587,11 @@ export const useVaultStore = defineStore('vault', () => {
   ): number {
     let added = 0
     for (const item of items) {
+      let deducted: number | undefined
       if (applyDebtDeduction && item.type === 'debt_payment' && item.linkedDebtId) {
-        const debt = vault.value.debts.find((d) => d.id === item.linkedDebtId)
-        if (debt && debt.status === 'active') {
-          const monthInterest = (debt.remainingPrincipal * (debt.apr / 100)) / 12
-          const deduction = item.amount > monthInterest ? item.amount - monthInterest : item.amount
-          debt.remainingPrincipal = Math.max(0, Math.round((debt.remainingPrincipal - deduction) * 100) / 100)
-          if (debt.remainingPrincipal <= 0.01) {
-            debt.remainingPrincipal = 0
-            debt.status = 'paid_off'
-          }
-          debt.updatedAt = new Date().toISOString()
-        }
+        deducted = applyDebtPrincipalChange(item.linkedDebtId, item.amount)
       }
-      addTransaction(item)
+      addTransaction({ ...item, principalDeducted: deducted }, true)
       added++
     }
     schedulePersist()
@@ -495,20 +600,13 @@ export const useVaultStore = defineStore('vault', () => {
 
   function deleteTransaction(txId: string) {
     const target = vault.value.transactions.find((t) => t.id === txId)
+    if (target) {
+      applyAccountBalanceDelta(target.platform, target.type, target.amount, target.date, -1)
+    }
     if (target && target.type === 'debt_payment' && target.linkedDebtId) {
-      const debt = vault.value.debts.find((d) => d.id === target.linkedDebtId)
+      const debt = revertDebtPrincipalChange(target.linkedDebtId, target.principalDeducted ?? target.amount)
       if (debt) {
-        const restoreAmt = target.principalDeducted ?? target.amount
-        debt.remainingPrincipal = Math.min(
-          debt.totalPrincipal > 0 ? debt.totalPrincipal : debt.remainingPrincipal + restoreAmt,
-          Math.round((debt.remainingPrincipal + restoreAmt) * 100) / 100
-        )
-        debt.paidPeriods = Math.max(0, debt.paidPeriods - 1)
-        if (debt.remainingPrincipal > 0) {
-          debt.status = 'active'
-        }
-        debt.updatedAt = new Date().toISOString()
-        showToast(`已删除还款流水，并自动恢复「${debt.name}」剩余本金`, 'info')
+        showToast(`已删除还款流水，并自动恢复「${debt.name}」剩余本金与余额`, 'info')
       }
     }
     vault.value.transactions = vault.value.transactions.filter((t) => t.id !== txId)
@@ -790,7 +888,14 @@ export const useVaultStore = defineStore('vault', () => {
   }
 
   function openQuickAdd(prefill?: Partial<Omit<TransactionItem, 'id' | 'createdAt'>>) {
+    editingTransaction.value = null
     quickAddPrefill.value = prefill ?? null
+    quickAddModalOpen.value = true
+  }
+
+  function openEditTransaction(tx: TransactionItem) {
+    editingTransaction.value = tx
+    quickAddPrefill.value = null
     quickAddModalOpen.value = true
   }
 
@@ -803,6 +908,7 @@ export const useVaultStore = defineStore('vault', () => {
     activeTab,
     quickAddModalOpen,
     quickAddPrefill,
+    editingTransaction,
     toastMessage,
     vault,
     health,
@@ -825,6 +931,7 @@ export const useVaultStore = defineStore('vault', () => {
     recordDebtRepayment,
     reopenDebt,
     addTransaction,
+    updateTransaction,
     batchImportTransactions,
     deleteTransaction,
     upsertRecurringRule,
@@ -850,6 +957,7 @@ export const useVaultStore = defineStore('vault', () => {
     toggleCareerAction,
     deleteCareerAction,
     openQuickAdd,
+    openEditTransaction,
     resetAutoLockTimer,
     showToast
   }

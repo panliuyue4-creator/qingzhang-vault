@@ -95,7 +95,11 @@ export function analyzeFinancialHealth(
     activeDebts.reduce((sum, d) => sum + Math.min(d.monthlyPayment, d.remainingPrincipal * (1 + d.apr / 100 / 12)), 0)
   )
 
-  const monthTx = vault.transactions.filter((t) => t.date.startsWith(month))
+  const openingDate = vault.settings.openingDate?.trim() || ''
+  const activeTx = openingDate
+    ? vault.transactions.filter((t) => t.date >= openingDate)
+    : vault.transactions
+  const monthTx = activeTx.filter((t) => t.date.startsWith(month))
 
   const actualIncomeThisMonth = round2(
     monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
@@ -115,24 +119,65 @@ export function analyzeFinancialHealth(
     )
   )
 
-  const paidDebtThisMonth = round2(
-    monthTx.filter((t) => t.type === 'debt_payment').reduce((s, t) => s + t.amount, 0)
+  const paidLinkedDebtThisMonth = round2(
+    monthTx
+      .filter((t) => t.type === 'debt_payment' && Boolean(t.linkedDebtId))
+      .reduce((s, t) => s + t.amount, 0)
   )
 
-  const remainingDebtDueThisMonth = round2(Math.max(0, totalMonthlyDebtDue - paidDebtThisMonth))
+  const extraDebtPaidThisMonth = round2(
+    monthTx
+      .filter((t) => t.type === 'debt_payment' && !t.linkedDebtId)
+      .reduce((s, t) => s + t.amount, 0)
+  )
+
+  const paidDebtThisMonth = round2(paidLinkedDebtThisMonth + extraDebtPaidThisMonth)
+
+  // 台账待还只扣减「关联到台账债务」的还款，避免还朋友/私借误冲掉平台账单进度
+  const remainingDebtDueThisMonth = round2(Math.max(0, totalMonthlyDebtDue - paidLinkedDebtThisMonth))
 
   const dailyExpenseThisMonth = round2(
-    monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+    monthTx
+      .filter((t) => t.type === 'expense' && !t.excludeFromDailyLimit)
+      .reduce((s, t) => s + t.amount, 0)
+  )
+
+  const excludedExpenseThisMonth = round2(
+    monthTx
+      .filter((t) => t.type === 'expense' && Boolean(t.excludeFromDailyLimit))
+      .reduce((s, t) => s + t.amount, 0)
   )
 
   const todayExpense = round2(
     monthTx
-      .filter((t) => t.type === 'expense' && t.date === todayStr)
+      .filter((t) => t.type === 'expense' && !t.excludeFromDailyLimit && t.date === todayStr)
       .reduce((s, t) => s + t.amount, 0)
   )
 
-  // 本月自由可支配预算 = 预计月收入 - 本月全部应还债务
-  const freeCashflowBudget = round2(plannedMonthlyIncome - totalMonthlyDebtDue)
+  // 实时可用现金余额 = 期初余额 + 期初以来累计收入 - 期初以来累计支出与还债（每记一笔自动重算）
+  const openingCash = round2(vault.settings.openingCash ?? 0)
+  const netCashflowSinceOpening = round2(
+    activeTx.reduce((sum, t) => sum + (t.type === 'income' ? t.amount : -t.amount), 0)
+  )
+  const currentCashBalance = round2(openingCash + netCashflowSinceOpening)
+
+  // 本月尚未入账的预计收入（例如还没到发薪日）
+  const remainingExpectedIncome = round2(Math.max(0, plannedMonthlyIncome - actualIncomeThisMonth))
+  // 实时现金兜底差额 = 当前手头可用现金 + 本月剩余预计收入 - 本月剩余待还台账
+  const cashCoverageGap = round2(
+    currentCashBalance + remainingExpectedIncome - remainingDebtDueThisMonth
+  )
+
+  // 本月自由可支配预算（默认按月入 - 应还；若用户开启「期初现金纳入本月缓冲」，则计入期初并扣除台账外支出）
+  const freeCashflowBudget = vault.settings.includeOpeningCashInBudget && openingCash > 0
+    ? round2(
+        plannedMonthlyIncome +
+          openingCash -
+          totalMonthlyDebtDue -
+          extraDebtPaidThisMonth -
+          excludedExpenseThisMonth
+      )
+    : round2(plannedMonthlyIncome - totalMonthlyDebtDue)
   const remainingDiscretionary = round2(freeCashflowBudget - dailyExpenseThisMonth)
 
   // 计算今日起始可用预算 -> 今日安全消费上限
@@ -164,12 +209,23 @@ export function analyzeFinancialHealth(
         )
       : 0
 
-  // 风险等级判定
+  // 风险等级判定（联动偿债比、月度预算与实时可用现金缺口）
   let riskLevel: RiskLevel = 'healthy'
   let riskLabel = '财务健康 · 现金流充裕'
-  if (freeCashflowBudget < 0 || dtiRatio >= 80 || remainingDiscretionary < 0) {
+  if (
+    freeCashflowBudget < 0 ||
+    cashCoverageGap < 0 ||
+    dtiRatio >= 80 ||
+    remainingDiscretionary < 0
+  ) {
     riskLevel = 'critical'
-    riskLabel = freeCashflowBudget < 0 ? '现金流赤字 · 极高风险' : '偿债极限红线 · 严防超支'
+    if (cashCoverageGap < 0 && freeCashflowBudget >= 0) {
+      riskLabel = '可用现金告急 · 资金缺口预警'
+    } else if (freeCashflowBudget < 0) {
+      riskLabel = '现金流赤字 · 极高风险'
+    } else {
+      riskLabel = '偿债极限红线 · 严防超支'
+    }
   } else if (dtiRatio >= 60) {
     riskLevel = 'warning'
     riskLabel = '高压承压 · 需严格控费'
@@ -225,6 +281,19 @@ export function analyzeFinancialHealth(
 
   // 生成针对性防超支与债务行动建议
   const advices: FinancialHealthReport['advices'] = []
+
+  // 0. 实时可用现金与剩余待还台账缺口预警（随每一笔入账自动重算）
+  if (cashCoverageGap < 0 && remainingDebtDueThisMonth > 0) {
+    const gapAmt = Math.abs(cashCoverageGap)
+    advices.push({
+      id: 'cash_coverage_gap',
+      level: 'critical',
+      title: `实时可用现金不足以覆盖待还账单（缺口 ¥${gapAmt.toLocaleString('zh-CN')}）`,
+      detail: `当前自动推算可用现金 ¥${currentCashBalance.toLocaleString('zh-CN')}（期初 ¥${openingCash.toLocaleString('zh-CN')} + 累计收支净额），但本月台账仍有 ¥${remainingDebtDueThisMonth.toLocaleString('zh-CN')} 待还。如启账前手里原本有现金/存款，请去「收支 → 账户与期初」补填期初余额；若确实缺口，请提前准备资金或评估最低还款。`,
+      actionLabel: '校准期初余额',
+      actionTarget: 'cashflow'
+    })
+  }
 
   // 1. 收入与还款紧绷警告（精准覆盖如月入 10000 需还 9000 的场景）
   if (freeCashflowBudget < 0) {
@@ -320,11 +389,11 @@ export function analyzeFinancialHealth(
     })
   }
 
-  // 5. 消费结构 Top1 诊断
+  // 5. 消费结构 Top1 诊断（不含专项豁免支出）
   if (dailyExpenseThisMonth > 0) {
     const byCat = new Map<string, number>()
     for (const tx of monthTx) {
-      if (tx.type === 'expense') {
+      if (tx.type === 'expense' && !tx.excludeFromDailyLimit) {
         byCat.set(tx.category, (byCat.get(tx.category) ?? 0) + tx.amount)
       }
     }
@@ -369,16 +438,22 @@ export function analyzeFinancialHealth(
     totalDebt,
     totalMonthlyDebtDue,
     paidDebtThisMonth,
+    paidLinkedDebtThisMonth,
+    extraDebtPaidThisMonth,
     remainingDebtDueThisMonth,
     plannedMonthlyIncome,
     actualIncomeThisMonth,
     dailyExpenseThisMonth,
+    excludedExpenseThisMonth,
     todayExpense,
     freeCashflowBudget,
     remainingDiscretionary,
     remainingDaysInMonth,
     dailySafeLimit,
     todayRemainingBudget,
+    openingCash,
+    currentCashBalance,
+    cashCoverageGap,
     dtiRatio,
     weightedApr,
     riskLevel,

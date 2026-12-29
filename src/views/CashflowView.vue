@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import {
   Plus,
   Trash2,
@@ -11,12 +11,14 @@ import {
   Smartphone,
   Wallet,
   SlidersHorizontal,
-  Check
+  Check,
+  Pencil,
+  CalendarClock
 } from 'lucide-vue-next'
 import { useVaultStore } from '@/stores/vaultStore'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/data/platforms'
 import { parseQuickText } from '@/engine/billParser'
-import { formatCurrency, getCurrentMonthStr } from '@/utils/format'
+import { formatCurrency, getCurrentMonthStr, getTodayStr } from '@/utils/format'
 import type { RecurringRule, TransactionSource, TransactionType } from '@/types/finance'
 
 const store = useVaultStore()
@@ -55,9 +57,48 @@ const accForm = reactive({
   color: '#2563eb'
 })
 
-// 预算与收入兜底设置
+// 预算与收入兜底设置 + 账本期初设置
 const incomeEstimateInput = ref(store.vault.settings.monthlyIncomeEstimate)
 const dailyCapInput = ref(store.vault.settings.dailyCapOverride ?? 0)
+const openingDateInput = ref(store.vault.settings.openingDate ?? '')
+const openingCashInput = ref(store.vault.settings.openingCash ?? 0)
+const includeOpeningCashInput = ref(Boolean(store.vault.settings.includeOpeningCashInBudget))
+
+watch(
+  () => store.vault.settings,
+  (s) => {
+    incomeEstimateInput.value = s.monthlyIncomeEstimate
+    dailyCapInput.value = s.dailyCapOverride ?? 0
+    openingDateInput.value = s.openingDate ?? ''
+    openingCashInput.value = s.openingCash ?? 0
+    includeOpeningCashInput.value = Boolean(s.includeOpeningCashInBudget)
+  },
+  { deep: true }
+)
+
+const accountsTotalBalance = computed(() =>
+  Math.round(store.vault.accounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0) * 100) / 100
+)
+
+const openingFlowPreview = computed(() => {
+  const opDate = openingDateInput.value.trim()
+  const activeTx = opDate
+    ? store.vault.transactions.filter((t) => t.date >= opDate)
+    : store.vault.transactions
+  let incomeSum = 0
+  let outflowSum = 0
+  for (const t of activeTx) {
+    if (t.type === 'income') incomeSum += t.amount
+    else outflowSum += t.amount
+  }
+  const opCash = Number(openingCashInput.value) || 0
+  const currentBalance = Math.round((opCash + incomeSum - outflowSum) * 100) / 100
+  return {
+    incomeSum: Math.round(incomeSum * 100) / 100,
+    outflowSum: Math.round(outflowSum * 100) / 100,
+    currentBalance
+  }
+})
 
 const sourceBadgeMap: Record<TransactionSource, { label: string; cls: string }> = {
   manual: { label: '手动记账', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
@@ -183,6 +224,20 @@ function saveBudgetSettings() {
   })
   store.showToast('预计月收入与每日消费红线已更新', 'success')
 }
+
+function saveOpeningSettings() {
+  const opCash = Number(openingCashInput.value)
+  store.updateSettings({
+    openingDate: openingDateInput.value.trim() || undefined,
+    openingCash: Number.isFinite(opCash) ? Math.round(opCash * 100) / 100 : 0,
+    includeOpeningCashInBudget: includeOpeningCashInput.value
+  })
+  store.showToast('账本期初设置已保存，实时可用余额与风险已重新计算', 'success')
+}
+
+function syncAccountsSumToOpening() {
+  openingCashInput.value = accountsTotalBalance.value
+}
 </script>
 
 <template>
@@ -200,58 +255,84 @@ function saveBudgetSettings() {
       </button>
     </div>
 
-    <!-- 子页签 -->
-    <div class="inline-flex p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-800/90 gap-1">
+    <!-- 子页签（手机端单行等宽，绝不折行） -->
+    <div class="grid grid-cols-3 sm:inline-flex p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-800/90 gap-1 w-full sm:w-auto">
       <button
         type="button"
         :class="[
-          'px-4 py-2 rounded-xl text-xs font-semibold transition',
+          'px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold transition text-center whitespace-nowrap',
           subTab === 'ledger' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
         ]"
         @click="subTab = 'ledger'"
       >
-        收支明细流水
+        流水明细
       </button>
       <button
         type="button"
         :class="[
-          'px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5',
+          'px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1 whitespace-nowrap',
           subTab === 'automation' ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm' : 'text-slate-600 dark:text-slate-400'
         ]"
         @click="subTab = 'automation'"
       >
-        <Zap class="w-3.5 h-3.5" /> 自动记账中心
+        <Zap class="w-3.5 h-3.5 shrink-0" /> 自动记账
       </button>
       <button
         type="button"
         :class="[
-          'px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5',
+          'px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1 whitespace-nowrap',
           subTab === 'accounts' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
         ]"
         @click="subTab = 'accounts'"
       >
-        <Wallet class="w-3.5 h-3.5" /> 平台账户与红线
+        <Wallet class="w-3.5 h-3.5 shrink-0" /> 账户与期初
       </button>
     </div>
 
     <!-- ==================== 子页签 1：收支明细流水 ==================== -->
     <template v-if="subTab === 'ledger'">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div class="fin-card p-4">
-          <div class="text-xs text-slate-500">筛选月收入</div>
-          <div class="mt-1 text-xl font-bold num text-emerald-600 dark:text-emerald-400">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <button
+          type="button"
+          class="fin-card p-3.5 sm:p-4 text-left hover:border-brand-500/40 transition"
+          @click="subTab = 'accounts'"
+        >
+          <div class="flex items-center justify-between text-[11px] sm:text-xs text-slate-500">
+            <span>实时可用余额</span>
+            <span class="text-brand-500">设期初</span>
+          </div>
+          <div
+            :class="[
+              'mt-1 text-base sm:text-xl font-bold num truncate',
+              store.health.cashCoverageGap < 0 ? 'text-rose-500 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+            ]"
+          >
+            {{ formatCurrency(store.health.currentCashBalance, privacy) }}
+          </div>
+          <div class="mt-0.5 text-[10px] text-slate-400 num truncate">
+            {{
+              store.health.cashCoverageGap < 0
+                ? `待还缺口 ${formatCurrency(Math.abs(store.health.cashCoverageGap), privacy)}`
+                : `期初 ${formatCurrency(store.health.openingCash, privacy)}`
+            }}
+          </div>
+        </button>
+
+        <div class="fin-card p-3.5 sm:p-4">
+          <div class="text-[11px] sm:text-xs text-slate-500">筛选月收入</div>
+          <div class="mt-1 text-base sm:text-xl font-bold num text-emerald-600 dark:text-emerald-400 truncate">
             {{ formatCurrency(monthStats.income, privacy, true) }}
           </div>
         </div>
-        <div class="fin-card p-4">
-          <div class="text-xs text-slate-500">筛选月日常消费</div>
-          <div class="mt-1 text-xl font-bold num text-amber-600 dark:text-amber-400">
+        <div class="fin-card p-3.5 sm:p-4">
+          <div class="text-[11px] sm:text-xs text-slate-500">筛选月日常消费</div>
+          <div class="mt-1 text-base sm:text-xl font-bold num text-amber-600 dark:text-amber-400 truncate">
             {{ formatCurrency(monthStats.expense, privacy) }}
           </div>
         </div>
-        <div class="fin-card p-4">
-          <div class="text-xs text-slate-500">筛选月债务还款</div>
-          <div class="mt-1 text-xl font-bold num text-brand-600 dark:text-brand-400">
+        <div class="fin-card p-3.5 sm:p-4">
+          <div class="text-[11px] sm:text-xs text-slate-500">筛选月债务还款</div>
+          <div class="mt-1 text-base sm:text-xl font-bold num text-brand-600 dark:text-brand-400 truncate">
             {{ formatCurrency(monthStats.debtPay, privacy) }}
           </div>
         </div>
@@ -286,10 +367,22 @@ function saveBudgetSettings() {
             class="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition"
           >
             <div class="min-w-0 space-y-0.5">
-              <div class="flex items-center gap-2 flex-wrap">
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ tx.merchant }}</span>
                 <span :class="['px-1.5 py-0.5 rounded-md text-[10px] font-medium', sourceBadgeMap[tx.source].cls]">
                   {{ sourceBadgeMap[tx.source].label }}
+                </span>
+                <span
+                  v-if="tx.excludeFromDailyLimit"
+                  class="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                >
+                  不计红线
+                </span>
+                <span
+                  v-if="store.vault.settings.openingDate && tx.date < store.vault.settings.openingDate"
+                  class="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-300"
+                >
+                  期初前
                 </span>
               </div>
               <div class="text-xs text-slate-500 flex items-center gap-2 flex-wrap">
@@ -301,7 +394,7 @@ function saveBudgetSettings() {
               </div>
             </div>
 
-            <div class="flex items-center gap-3 shrink-0">
+            <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               <span
                 :class="[
                   'text-sm sm:text-base font-bold num',
@@ -314,6 +407,14 @@ function saveBudgetSettings() {
               >
                 {{ tx.type === 'income' ? '+' : '-' }}{{ formatCurrency(tx.amount, privacy) }}
               </span>
+              <button
+                type="button"
+                class="p-1.5 rounded-lg text-slate-400 hover:text-brand-500 hover:bg-brand-50 dark:hover:bg-brand-950/40"
+                title="编辑流水"
+                @click="store.openEditTransaction(tx)"
+              >
+                <Pencil class="w-4 h-4" />
+              </button>
               <button
                 type="button"
                 class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
@@ -474,14 +575,83 @@ function saveBudgetSettings() {
       </div>
     </template>
 
-    <!-- ==================== 子页签 3：平台账户与月度红线 ==================== -->
+    <!-- ==================== 子页签 3：账户、期初与月度红线 ==================== -->
     <template v-else>
+      <!-- 账本期初设置与实时余额推演 -->
+      <div class="fin-card p-5 space-y-4 border-brand-500/25">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <CalendarClock class="w-5 h-5 text-brand-500 shrink-0" />
+            <div>
+              <h3 class="text-base font-bold text-slate-900 dark:text-white">账本期初设置（自动算余额与风险）</h3>
+              <p class="text-xs text-slate-500 mt-0.5">
+                设定开始记账当天的期初现金余额后，每录入一笔收入/消费/还债，系统会自动更新实时余额并重算待还资金缺口风险
+              </p>
+            </div>
+          </div>
+          <span class="text-xs font-semibold num px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 self-start sm:self-auto">
+            实时余额 {{ formatCurrency(openingFlowPreview.currentBalance, privacy) }}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-medium text-slate-600 dark:text-slate-300">期初启用日期（早于此日流水不计入余额与红线）</label>
+              <div class="flex items-center gap-2 text-[11px]">
+                <button type="button" class="text-brand-500 hover:underline" @click="openingDateInput = getTodayStr()">设为今天</button>
+                <button v-if="openingDateInput" type="button" class="text-slate-400 hover:underline" @click="openingDateInput = ''">清空</button>
+              </div>
+            </div>
+            <input v-model="openingDateInput" type="date" class="fin-input num" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-medium text-slate-600 dark:text-slate-300">期初可用现金余额 (元)</label>
+              <button
+                v-if="accountsTotalBalance > 0"
+                type="button"
+                class="text-[11px] text-brand-500 hover:underline"
+                @click="syncAccountsSumToOpening"
+              >
+                填入下方账户总和 (¥{{ accountsTotalBalance.toLocaleString('zh-CN') }})
+              </button>
+            </div>
+            <input v-model.number="openingCashInput" type="number" step="0.01" placeholder="启账前手里已有的现金/活期总额" class="fin-input num" />
+          </div>
+        </div>
+
+        <label class="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+          <input v-model="includeOpeningCashInput" type="checkbox" class="mt-0.5 rounded text-brand-600" />
+          <span>将「期初可用现金」纳入本月可支配缓冲预算（若只想严格靠本月工资控费，保持不勾选即可，期初现金仍会参与余额与风险缺口计算）</span>
+        </label>
+
+        <div class="rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] p-3.5 text-xs space-y-1.5">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600 dark:text-slate-300 num">
+            <span>期初 <strong>{{ formatCurrency(Number(openingCashInput) || 0, privacy) }}</strong></span>
+            <span>+ 收入 <strong class="text-emerald-600 dark:text-emerald-400">{{ formatCurrency(openingFlowPreview.incomeSum, privacy) }}</strong></span>
+            <span>- 支出与还债 <strong class="text-rose-500 dark:text-rose-400">{{ formatCurrency(openingFlowPreview.outflowSum, privacy) }}</strong></span>
+            <span>= 实时可用余额 <strong class="text-slate-900 dark:text-white">{{ formatCurrency(openingFlowPreview.currentBalance, privacy) }}</strong></span>
+          </div>
+          <div class="text-[11px] text-slate-500">
+            提示：你在「流水明细」里每增删改一笔记录，系统都会自动重算上面的可用余额与首页风险预警；匹配到下方同名/微信/支付宝账户时也会自动同步余额。
+          </div>
+        </div>
+
+        <div class="flex justify-end">
+          <button type="button" class="fin-btn-primary text-xs" @click="saveOpeningSettings">
+            保存期初配置并重算风险
+          </button>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div class="lg:col-span-7 fin-card p-5 space-y-4">
           <div class="flex items-center justify-between">
             <div>
               <h3 class="text-base font-bold text-slate-900 dark:text-white">个人资金平台账户</h3>
-              <p class="text-xs text-slate-500 mt-0.5">记录各银行卡、支付宝、微信可用余额，清楚自己手里有多少还债弹药</p>
+              <p class="text-xs text-slate-500 mt-0.5">记账选择对应渠道时自动增减余额，也可随时点击右侧金额手动校准</p>
             </div>
             <button type="button" class="fin-btn-primary text-xs !py-2" @click="showAccForm = !showAccForm">
               <Plus class="w-3.5 h-3.5" /> 新增账户

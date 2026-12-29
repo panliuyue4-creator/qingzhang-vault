@@ -60,6 +60,7 @@ export interface TransactionItem {
   note?: string
   linkedDebtId?: string     // 若为还债支出，可关联债务 ID
   principalDeducted?: number // 记录冲减了多少本金，删除流水时可精确回滚
+  excludeFromDailyLimit?: boolean // 一次性/专项大额支出：不计入每日生活消费红线，但仍扣减实时余额并重算风险
   source: TransactionSource
   fingerprint?: string      // 防重复导入指纹
   createdAt: string
@@ -109,6 +110,9 @@ export interface VaultSettings {
   monthlyIncomeEstimate: number // 若无周期工资规则，兜底预计月收入
   emergencyReserveRatio: number // 建议预留应急比例 (%)，默认 10%
   dailyCapOverride?: number    // 用户自定义日消费硬上限（可选）
+  openingDate?: string         // 账本期初启用日期 YYYY-MM-DD（早于该日期的流水仅归档，不干扰期初后余额与红线）
+  openingCash?: number         // 期初可用现金余额（元），用于自动计算实时余额与资金缺口风险
+  includeOpeningCashInBudget?: boolean // 是否将期初可用现金纳入本月可支配缓冲预算
   autoRunRecurring: boolean    // 打开 App 自动执行到期周期规则
   customBankTemplates: BankImportTemplate[]
 }
@@ -226,17 +230,23 @@ export interface FinancialHealthReport {
   month: string
   totalDebt: number
   totalMonthlyDebtDue: number     // 本月全部债务应还总额
-  paidDebtThisMonth: number       // 本月已还债务金额
-  remainingDebtDueThisMonth: number // 本月仍需还款金额
+  paidDebtThisMonth: number       // 本月已还债务总金额（含台账外还债）
+  paidLinkedDebtThisMonth: number // 本月已还台账债务金额（用于本月账单还款进度条）
+  extraDebtPaidThisMonth: number  // 本月台账外还债金额（如还朋友/亲友借款）
+  remainingDebtDueThisMonth: number // 本月台账仍需还款金额
   plannedMonthlyIncome: number    // 本月预计/已到账总收入
   actualIncomeThisMonth: number   // 本月已实际入账收入
-  dailyExpenseThisMonth: number   // 本月日常消费支出（不含还债）
-  todayExpense: number            // 今日日常消费
-  freeCashflowBudget: number      // 本月自由可支配预算 = 收入 - 全部应还
+  dailyExpenseThisMonth: number   // 本月计入红线的日常消费支出（不含还债与专项豁免）
+  excludedExpenseThisMonth: number // 本月不计入红线的专项/大额支出
+  todayExpense: number            // 今日计入红线的日常消费
+  freeCashflowBudget: number      // 本月自由可支配预算
   remainingDiscretionary: number  // 本月剩余可支配 = 自由可支配 - 本月日常已花
   remainingDaysInMonth: number    // 含今天在内的本月剩余天数
   dailySafeLimit: number          // 今日安全消费上限
   todayRemainingBudget: number    // 今日还剩可花额度（可为负数表示超支）
+  openingCash: number             // 期初可用现金余额
+  currentCashBalance: number      // 实时可用现金余额 = 期初余额 + 期初以来累计收入 - 支出 - 还债
+  cashCoverageGap: number         // 实时现金兜底差额 = 当前可用余额 + 本月剩余预计收入 - 本月剩余待还台账
   dtiRatio: number                // 偿债收入比 (0 ~ 200+)
   weightedApr: number             // 加权平均年化利率 (%)
   riskLevel: RiskLevel

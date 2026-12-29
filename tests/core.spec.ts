@@ -102,6 +102,104 @@ describe('防超支红线与还债计算引擎', () => {
     expect(report.upcomingDebts[0].nextDueDateLabel).toBe('01月16日')
     expect(report.upcomingDebts[0].daysUntilDue).toBe(18)
   })
+
+  it('期初余额、台账外还债与专项支出豁免能联动自动重算实时余额与风险缺口', () => {
+    const vault = createEmptyVault()
+    vault.settings.monthlyIncomeEstimate = 10000
+    vault.settings.dailyCapOverride = 40
+    vault.settings.openingDate = '2026-12-25'
+    vault.settings.openingCash = 0
+
+    vault.debts.push({
+      id: 'd_jd',
+      name: '京东白条',
+      platform: '京东金融',
+      category: 'huabei_baitiao',
+      repaymentMethod: 'equal_installment',
+      totalPrincipal: 20000,
+      remainingPrincipal: 20000,
+      apr: 0,
+      monthlyPayment: 9000,
+      dueDay: 20,
+      totalPeriods: 12,
+      paidPeriods: 0,
+      autoDeduct: false,
+      status: 'active',
+      createdAt: '2026-12-29T00:00:00Z',
+      updatedAt: '2026-12-29T00:00:00Z'
+    })
+
+    // 期初前的历史消费不应影响期初后余额与红线
+    vault.transactions.push(
+      {
+        id: 'tx_old',
+        type: 'expense',
+        amount: 500,
+        date: '2026-12-20',
+        category: '餐饮美食',
+        platform: '微信支付',
+        merchant: '期初前餐饮',
+        source: 'manual',
+        createdAt: '2026-12-20T12:00:00Z'
+      },
+      {
+        id: 'tx_salary',
+        type: 'income',
+        amount: 10000,
+        date: '2026-12-25',
+        category: '工资薪金',
+        platform: '主力工资卡',
+        merchant: '12月工资',
+        source: 'auto_recurring',
+        createdAt: '2026-12-25T10:00:00Z'
+      },
+      // 台账外还朋友 4000：不应触发今日消费红线 -3960，也不应冲抵京东白条 9000 待还，但应自动扣减余额并触发现金缺口预警
+      {
+        id: 'tx_friend',
+        type: 'debt_payment',
+        amount: 4000,
+        date: '2026-12-29',
+        category: '债务还款',
+        platform: '亲友借款',
+        merchant: '还朋友借款',
+        source: 'manual',
+        createdAt: '2026-12-29T16:00:00Z'
+      },
+      // 标记为不计入每日红线的专项支出
+      {
+        id: 'tx_special',
+        type: 'expense',
+        amount: 200,
+        date: '2026-12-29',
+        category: '人情往来',
+        platform: '微信支付',
+        merchant: '随礼',
+        excludeFromDailyLimit: true,
+        source: 'manual',
+        createdAt: '2026-12-29T16:30:00Z'
+      }
+    )
+
+    const report1 = analyzeFinancialHealth(vault, new Date('2026-12-29T17:00:00'))
+    expect(report1.todayExpense).toBe(0)
+    expect(report1.todayRemainingBudget).toBe(40)
+    expect(report1.paidLinkedDebtThisMonth).toBe(0)
+    expect(report1.extraDebtPaidThisMonth).toBe(4000)
+    expect(report1.remainingDebtDueThisMonth).toBe(9000)
+    // 实时可用余额 = 0 + 10000 - 4000 - 200 = 5800（已忽略期初前 500）
+    expect(report1.currentCashBalance).toBe(5800)
+    // 资金缺口 = 5800 - 9000 = -3200，自动触发高危缺口预警
+    expect(report1.cashCoverageGap).toBe(-3200)
+    expect(report1.riskLevel).toBe('critical')
+    expect(report1.advices.some((a) => a.id === 'cash_coverage_gap')).toBe(true)
+
+    // 补填期初可用现金 5000 后，实时余额变为 10800，缺口自动消除
+    vault.settings.openingCash = 5000
+    const report2 = analyzeFinancialHealth(vault, new Date('2026-12-29T17:00:00'))
+    expect(report2.currentCashBalance).toBe(10800)
+    expect(report2.cashCoverageGap).toBe(1800)
+    expect(report2.advices.some((a) => a.id === 'cash_coverage_gap')).toBe(false)
+  })
 })
 
 describe('微信 / 支付宝账单离线解析与短信智能识别', () => {
