@@ -90,6 +90,7 @@ export const useVaultStore = defineStore('vault', () => {
   const isSaving = ref(false)
   const lastSavedAt = ref<string | null>(null)
   const activeTab = ref<NavTab>('dashboard')
+  const debtsSubTab = ref<'list' | 'monthly'>('list')
   const quickAddModalOpen = ref(false)
   const quickAddPrefill = ref<Partial<Omit<TransactionItem, 'id' | 'createdAt'>> | null>(null)
   const editingTransaction = ref<TransactionItem | null>(null)
@@ -949,6 +950,7 @@ export const useVaultStore = defineStore('vault', () => {
     isSaving,
     lastSavedAt,
     activeTab,
+    debtsSubTab,
     quickAddModalOpen,
     quickAddPrefill,
     editingTransaction,

@@ -7,7 +7,12 @@ import {
 } from '@/security/crypto'
 import { selectNewestEnvelope } from '@/storage/vaultDb'
 import { createDemoVault, createEmptyVault } from '@/data/demoVault'
-import { analyzeFinancialHealth, calculateMonthlyPayment, simulatePayoffStrategies } from '@/engine/financeCalc'
+import {
+  analyzeFinancialHealth,
+  buildMonthlyRepaymentSchedule,
+  calculateMonthlyPayment,
+  simulatePayoffStrategies
+} from '@/engine/financeCalc'
 import { computeDisciplineStats, evaluatePurchaseImpact } from '@/engine/discipline'
 import { buildLifePlanReport } from '@/engine/lifePlanner'
 import { parseBillFile, parseQuickText } from '@/engine/billParser'
@@ -278,6 +283,97 @@ describe('防超支红线与还债计算引擎', () => {
     expect(report.cashCoverageGap).toBe(-8759.2)
     expect(report.freeCashflowBudget).toBe(-8759.2)
     expect(report.advices.some((a) => a.id === 'cash_coverage_gap')).toBe(true)
+  })
+
+  it('按月还款总表能准确按月汇总各平台还款日、当月金额、剩余月数、结清节点与先息后本标识', () => {
+    const vault = createEmptyVault()
+    vault.debts.push(
+      {
+        id: 'd_short',
+        name: '美团月付',
+        platform: '美团',
+        category: 'huabei_baitiao',
+        repaymentMethod: 'equal_installment',
+        totalPrincipal: 1000,
+        remainingPrincipal: 850,
+        apr: 0,
+        monthlyPayment: 425,
+        dueDay: 3,
+        totalPeriods: 3,
+        paidPeriods: 1,
+        autoDeduct: false,
+        status: 'active',
+        createdAt: '2026-12-29T00:00:00Z',
+        updatedAt: '2026-12-29T00:00:00Z'
+      },
+      {
+        id: 'd_long',
+        name: '京东白条',
+        platform: '京东金融',
+        category: 'huabei_baitiao',
+        repaymentMethod: 'equal_installment',
+        totalPrincipal: 3000,
+        remainingPrincipal: 2500,
+        apr: 0,
+        monthlyPayment: 1000,
+        dueDay: 20,
+        totalPeriods: 3,
+        paidPeriods: 0,
+        autoDeduct: false,
+        status: 'active',
+        createdAt: '2026-12-29T00:00:00Z',
+        updatedAt: '2026-12-29T00:00:00Z'
+      },
+      {
+        id: 'd_fenfu',
+        name: '微信分付',
+        platform: '微信',
+        category: 'consumer_loan',
+        repaymentMethod: 'interest_first',
+        totalPrincipal: 10000,
+        remainingPrincipal: 10000,
+        apr: 16,
+        monthlyPayment: 133.33,
+        dueDay: 10,
+        totalPeriods: 12,
+        paidPeriods: 0,
+        autoDeduct: false,
+        status: 'active',
+        createdAt: '2026-12-29T00:00:00Z',
+        updatedAt: '2026-12-29T00:00:00Z'
+      }
+    )
+
+    const sched = buildMonthlyRepaymentSchedule(vault, new Date('2026-12-29T20:00:00'))
+    // 美团月付 2 期、京东白条 3 期（1000 + 1000 + 500），故分期总清零月数为 3 个月（2027-01 ~ 2027-03）
+    expect(sched.totalMonthsToClear).toBe(3)
+    expect(sched.clearMonthLabel).toBe('2027年03月')
+    expect(sched.interestOnlyDebts.length).toBe(1)
+    expect(sched.interestOnlyDebts[0].name).toBe('微信分付')
+    expect(sched.months.length).toBe(3)
+
+    // 2027年01月：按日期排序应为 03日 美团月付(425, 剩2月) -> 10日 微信分付(133.33, 先息后本) -> 20日 京东白条(1000, 剩3月)
+    const m1 = sched.months[0]
+    expect(m1.monthKey).toBe('2027-01')
+    expect(m1.debtCount).toBe(3)
+    expect(m1.totalAmount).toBe(1558.33)
+    expect(m1.remainingMonthsToAllClear).toBe(3)
+    expect(m1.items.map((i) => i.dueDay)).toEqual([3, 10, 20])
+    expect(m1.items[0].remainingMonths).toBe(2)
+    expect(m1.items[1].isInterestOnly).toBe(true)
+    expect(m1.items[2].remainingMonths).toBe(3)
+
+    // 2027年02月：美团月付结清
+    const m2 = sched.months[1]
+    expect(m2.paidOffNames).toEqual(['美团月付'])
+    expect(m2.items[0].isFinalMonth).toBe(true)
+
+    // 2027年03月：美团月付已退出，京东白条最后一期 500 结清，月总计明显下降
+    const m3 = sched.months[2]
+    expect(m3.debtCount).toBe(2)
+    expect(m3.totalAmount).toBe(633.33)
+    expect(m3.diffFromPrevMonth).toBeLessThan(0)
+    expect(m3.paidOffNames).toEqual(['京东白条'])
   })
 })
 

@@ -621,6 +621,266 @@ export function simulatePayoffStrategies(
   }
 }
 
+export interface MonthlyScheduleItem {
+  debtId: string
+  name: string
+  platform: string
+  dueDay: number
+  dueDateLabel: string
+  amount: number
+  remainingPrincipalAfter: number
+  remainingMonths: number
+  isFinalMonth: boolean
+  isInterestOnly: boolean
+  apr: number
+}
+
+export interface MonthlyScheduleBucket {
+  monthKey: string
+  monthLabel: string
+  totalAmount: number
+  debtCount: number
+  paidOffNames: string[]
+  diffFromPrevMonth: number
+  remainingMonthsToAllClear: number
+  items: MonthlyScheduleItem[]
+}
+
+export interface MonthlyRepaymentScheduleReport {
+  totalMonthsToClear: number
+  clearMonthLabel: string
+  interestOnlyDebts: Array<{
+    debtId: string
+    name: string
+    platform: string
+    remainingPrincipal: number
+    monthlyInterest: number
+  }>
+  months: MonthlyScheduleBucket[]
+}
+
+/**
+ * 按月生成未来逐月还款总表：
+ * 清晰展示每个月涉及哪几家、每家哪一天还、还多少钱、每月总计还多少、单笔与全局各剩多少个月
+ */
+export function buildMonthlyRepaymentSchedule(
+  vault: VaultData,
+  referenceDate = new Date(),
+  maxDisplayMonths = 36
+): MonthlyRepaymentScheduleReport {
+  const activeDebts = vault.debts.filter((d) => d.status === 'active' && d.remainingPrincipal > 0.01)
+  if (activeDebts.length === 0) {
+    return {
+      totalMonthsToClear: 0,
+      clearMonthLabel: '已无活跃负债',
+      interestOnlyDebts: [],
+      months: []
+    }
+  }
+
+  const baseYear = referenceDate.getFullYear()
+  const baseMonthIdx = referenceDate.getMonth() // 0-based
+  const currentMonthStr = getCurrentMonthStr(referenceDate)
+  const currentDay = referenceDate.getDate()
+  const currentMonthDays = getDaysInMonth(baseYear, baseMonthIdx + 1)
+
+  const paidByDebtId = new Map<string, number>()
+  for (const tx of vault.transactions) {
+    if (tx.date.startsWith(currentMonthStr) && tx.type === 'debt_payment' && tx.linkedDebtId) {
+      paidByDebtId.set(tx.linkedDebtId, (paidByDebtId.get(tx.linkedDebtId) ?? 0) + tx.amount)
+    }
+  }
+
+  const interestOnlyDebts: MonthlyRepaymentScheduleReport['interestOnlyDebts'] = []
+
+  interface DebtSeries {
+    debt: DebtItem
+    startOffset: number
+    isInterestOnly: boolean
+    monthlyInterestOnlyPay: number
+    payments: Array<{ amount: number; remainingPrincipalAfter: number }>
+  }
+
+  const seriesList: DebtSeries[] = []
+  let maxAmortizingEndOffset = -1
+
+  for (const debt of activeDebts) {
+    const clampedDueDay = Math.min(debt.dueDay, currentMonthDays)
+    const paid = paidByDebtId.get(debt.id) ?? 0
+    const paidThisMonth = paid >= debt.monthlyPayment * 0.95
+
+    const createdDate = debt.createdAt ? new Date(debt.createdAt) : null
+    const createdInSameMonthAfterDue =
+      createdDate !== null &&
+      !Number.isNaN(createdDate.getTime()) &&
+      createdDate.getFullYear() === baseYear &&
+      createdDate.getMonth() === baseMonthIdx &&
+      createdDate.getDate() > clampedDueDay
+
+    const startOffset =
+      paidThisMonth || (currentDay > clampedDueDay && createdInSameMonthAfterDue) ? 1 : 0
+
+    const monthlyRate = Math.max(0, debt.apr) / 100 / 12
+    const firstMonthInterest = round2(debt.remainingPrincipal * monthlyRate)
+    const scheduledPay =
+      debt.monthlyPayment > 0
+        ? debt.monthlyPayment
+        : round2(debt.remainingPrincipal / Math.max(1, debt.totalPeriods - debt.paidPeriods))
+
+    // 先息后本，或月供不足以覆盖当月利息（本金无法自动递减）
+    if (debt.repaymentMethod === 'interest_first' || scheduledPay <= firstMonthInterest + 0.01) {
+      const interestPay = round2(scheduledPay > 0 ? scheduledPay : firstMonthInterest)
+      interestOnlyDebts.push({
+        debtId: debt.id,
+        name: debt.name,
+        platform: debt.platform,
+        remainingPrincipal: round2(debt.remainingPrincipal),
+        monthlyInterest: interestPay
+      })
+      seriesList.push({
+        debt,
+        startOffset,
+        isInterestOnly: true,
+        monthlyInterestOnlyPay: interestPay,
+        payments: []
+      })
+      continue
+    }
+
+    // 逐月摊还模拟，精准得出剩余月数与最后一期尾款
+    let balance = debt.remainingPrincipal
+    const payments: Array<{ amount: number; remainingPrincipalAfter: number }> = []
+    for (let step = 0; step < 120 && balance > 0.01; step++) {
+      const interest = balance * monthlyRate
+      const totalNeeded = balance + interest
+      const pay = Math.min(totalNeeded, scheduledPay)
+      const nextBal = Math.max(0, totalNeeded - pay)
+      payments.push({
+        amount: round2(pay),
+        remainingPrincipalAfter: nextBal <= 0.01 ? 0 : round2(nextBal)
+      })
+      balance = nextBal <= 0.01 ? 0 : nextBal
+    }
+
+    const endOffset = startOffset + payments.length - 1
+    if (endOffset > maxAmortizingEndOffset) {
+      maxAmortizingEndOffset = endOffset
+    }
+
+    seriesList.push({
+      debt,
+      startOffset,
+      isInterestOnly: false,
+      monthlyInterestOnlyPay: 0,
+      payments
+    })
+  }
+
+  const minStartOffset = Math.min(...seriesList.map((s) => s.startOffset))
+  const totalAmortizingEnd =
+    maxAmortizingEndOffset >= minStartOffset ? maxAmortizingEndOffset : minStartOffset + 11
+  const totalMonthsToClear =
+    maxAmortizingEndOffset >= minStartOffset ? maxAmortizingEndOffset - minStartOffset + 1 : 0
+
+  const displayEndOffset = Math.min(totalAmortizingEnd, minStartOffset + maxDisplayMonths - 1)
+
+  const formatOffsetMonth = (offset: number) => {
+    const d = new Date(baseYear, baseMonthIdx + offset, 1)
+    const y = d.getFullYear()
+    const m = d.getMonth() + 1
+    return {
+      year: y,
+      month: m,
+      monthKey: `${y}-${String(m).padStart(2, '0')}`,
+      monthLabel: `${y}年${String(m).padStart(2, '0')}月`
+    }
+  }
+
+  const clearMonthLabel =
+    totalMonthsToClear > 0
+      ? formatOffsetMonth(maxAmortizingEndOffset).monthLabel
+      : '仅含先息后本债务（需另筹本金）'
+
+  const months: MonthlyScheduleBucket[] = []
+  let prevTotal: number | null = null
+
+  for (let offset = minStartOffset; offset <= displayEndOffset; offset++) {
+    const { year, month, monthKey, monthLabel } = formatOffsetMonth(offset)
+    const daysInThisMonth = getDaysInMonth(year, month)
+    const items: MonthlyScheduleItem[] = []
+    const paidOffNames: string[] = []
+
+    for (const s of seriesList) {
+      if (offset < s.startOffset) continue
+      const idx = offset - s.startOffset
+      const clampedDay = Math.min(s.debt.dueDay, daysInThisMonth)
+      const dueDateLabel = `${String(month).padStart(2, '0')}月${String(clampedDay).padStart(2, '0')}日`
+
+      if (s.isInterestOnly) {
+        items.push({
+          debtId: s.debt.id,
+          name: s.debt.name,
+          platform: s.debt.platform,
+          dueDay: clampedDay,
+          dueDateLabel,
+          amount: s.monthlyInterestOnlyPay,
+          remainingPrincipalAfter: round2(s.debt.remainingPrincipal),
+          remainingMonths: 0,
+          isFinalMonth: false,
+          isInterestOnly: true,
+          apr: s.debt.apr
+        })
+      } else if (idx < s.payments.length) {
+        const p = s.payments[idx]
+        const remMonths = s.payments.length - idx
+        const isFinal = remMonths === 1
+        if (isFinal) paidOffNames.push(s.debt.name)
+        items.push({
+          debtId: s.debt.id,
+          name: s.debt.name,
+          platform: s.debt.platform,
+          dueDay: clampedDay,
+          dueDateLabel,
+          amount: p.amount,
+          remainingPrincipalAfter: p.remainingPrincipalAfter,
+          remainingMonths: remMonths,
+          isFinalMonth: isFinal,
+          isInterestOnly: false,
+          apr: s.debt.apr
+        })
+      }
+    }
+
+    if (items.length === 0) continue
+
+    items.sort((a, b) => a.dueDay - b.dueDay || b.amount - a.amount)
+    const totalAmount = round2(items.reduce((sum, i) => sum + i.amount, 0))
+    const diffFromPrevMonth = prevTotal === null ? 0 : round2(totalAmount - prevTotal)
+    prevTotal = totalAmount
+
+    const remainingMonthsToAllClear =
+      maxAmortizingEndOffset >= offset ? maxAmortizingEndOffset - offset + 1 : 0
+
+    months.push({
+      monthKey,
+      monthLabel,
+      totalAmount,
+      debtCount: items.length,
+      paidOffNames,
+      diffFromPrevMonth,
+      remainingMonthsToAllClear,
+      items
+    })
+  }
+
+  return {
+    totalMonthsToClear,
+    clearMonthLabel,
+    interestOnlyDebts,
+    months
+  }
+}
+
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100
 }

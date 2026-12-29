@@ -465,9 +465,9 @@ function quickRepay(debtId: string, amount: number, name: string) {
             <button
               type="button"
               class="text-xs font-medium text-brand-500 dark:text-brand-400 hover:underline whitespace-nowrap"
-              @click="store.activeTab = 'debts'"
+              @click="store.debtsSubTab = 'monthly'; store.activeTab = 'debts'"
             >
-              全部
+              按月总表
             </button>
           </div>
         </div>
