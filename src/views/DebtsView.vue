@@ -219,6 +219,16 @@ function autoComputeMonthly() {
   )
 }
 
+function onRepaymentMethodChange() {
+  if (
+    form.repaymentMethod === 'interest_first' ||
+    form.repaymentMethod === 'equal_installment' ||
+    form.repaymentMethod === 'equal_principal'
+  ) {
+    autoComputeMonthly()
+  }
+}
+
 function saveDebt() {
   if (!form.name.trim()) return
   store.upsertDebt({
@@ -537,7 +547,7 @@ function progressPercent(debt: DebtItem): number {
               </div>
               <div>
                 <label class="block text-xs font-medium text-slate-500 mb-1">还款方式</label>
-                <select v-model="form.repaymentMethod" class="fin-input">
+                <select v-model="form.repaymentMethod" class="fin-input" @change="onRepaymentMethodChange">
                   <option v-for="(label, key) in REPAYMENT_METHOD_LABELS" :key="key" :value="key">{{ label }}</option>
                 </select>
               </div>
