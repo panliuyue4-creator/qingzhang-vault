@@ -10,9 +10,11 @@ import {
   Briefcase,
   ChevronDown,
   ChevronUp,
-  Wallet
+  Wallet,
+  ClipboardPaste
 } from 'lucide-vue-next'
 import { useVaultStore } from '@/stores/vaultStore'
+import { parseQuickText } from '@/engine/billParser'
 import EChartBox from '@/components/EChartBox.vue'
 import { formatCompactCurrency, formatCurrency } from '@/utils/format'
 import { getPlatformPreset } from '@/data/platforms'
@@ -171,6 +173,28 @@ function quickRepay(debtId: string, amount: number, name: string) {
   store.recordDebtRepayment(debtId, amount, undefined, '总览快速还款打卡')
   store.showToast(`已记录「${name}」还款 ¥${amount.toFixed(2)}`, 'success')
 }
+
+async function quickPasteFromClipboard() {
+  try {
+    const text = await navigator.clipboard.readText()
+    if (!text || !text.trim()) {
+      store.showToast('剪贴板为空，可先在支付成功页敲背面两下截屏识别', 'info')
+      store.openQuickAdd()
+      return
+    }
+    const parsed = parseQuickText(text, store.vault.debts)
+    if (!parsed || !parsed.amount) {
+      store.showToast('未从剪贴板识别出金额，已为你打开记账页', 'warning')
+      store.openQuickAdd()
+      return
+    }
+    store.openQuickAdd({ ...parsed, source: 'auto_shortcut' })
+    store.showToast(`已自动识别：${parsed.merchant || parsed.category} ¥${parsed.amount}`, 'success')
+  } catch {
+    store.showToast('请点击「记一笔」内的读取剪贴板完成粘贴', 'info')
+    store.openQuickAdd()
+  }
+}
 </script>
 
 <template>
@@ -239,20 +263,27 @@ function quickRepay(debtId: string, amount: number, name: string) {
           </button>
         </div>
 
-        <div class="grid grid-cols-2 sm:flex items-center gap-2.5 shrink-0">
+        <div class="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
           <button
             type="button"
-            class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-slate-200 text-[#090b10] px-4 py-2.5 text-sm font-semibold transition"
+            class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-slate-200 text-[#090b10] px-3.5 py-2.5 text-sm font-semibold transition whitespace-nowrap"
             @click="store.openQuickAdd()"
           >
-            <Plus class="w-4 h-4" /> 记一笔
+            <Plus class="w-4 h-4 shrink-0" /> 记一笔
           </button>
           <button
             type="button"
-            class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.12] text-white px-4 py-2.5 text-sm font-medium transition"
+            class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-500/20 hover:bg-brand-500/30 border border-brand-400/35 text-brand-200 px-3.5 py-2.5 text-sm font-semibold transition whitespace-nowrap"
+            @click="quickPasteFromClipboard"
+          >
+            <ClipboardPaste class="w-4 h-4 shrink-0" /> 剪贴板速记
+          </button>
+          <button
+            type="button"
+            class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.12] text-white px-3.5 py-2.5 text-sm font-medium transition whitespace-nowrap"
             @click="store.checkinTodayDiscipline()"
           >
-            {{ store.disciplineStats.todayCheckedIn ? '更新打卡' : '控费打卡' }}
+            {{ store.disciplineStats.todayCheckedIn ? '更新控费打卡' : '今日控费打卡' }}
           </button>
         </div>
       </div>
