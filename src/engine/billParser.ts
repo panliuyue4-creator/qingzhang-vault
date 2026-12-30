@@ -699,6 +699,17 @@ export function parseQuickText(
 
   const inferred = inferCategoryAndDebt(merchant, clean, rawType, debts)
 
+  // 为 OCR 截图生成干净备注（提取商品说明或支付方式，过滤状态栏乱码）
+  let note: string | undefined
+  const goodsMatch = clean.match(/(?:商品说明|商品)[:：\s]+([^\r\n]{2,40})/)
+  const payWayMatch = clean.match(/(?:支付方式|付款方式)[:：\s]+([^\r\n]{2,28})/)
+  if (goodsMatch?.[1] || payWayMatch?.[1]) {
+    note = [goodsMatch?.[1]?.trim(), payWayMatch?.[1]?.trim()].filter(Boolean).join(' · ')
+  } else if (lines.length === 1 && clean.length > 20) {
+    // 银行短信等单行文本保留精简摘要
+    note = clean.replace(/\s+/g, ' ').slice(0, 60)
+  }
+
   return {
     type: inferred.type,
     amount,
@@ -708,6 +719,6 @@ export function parseQuickText(
     merchant,
     linkedDebtId: inferred.suggestedDebtId,
     source: 'auto_shortcut',
-    note: clean.length > 20 ? clean.replace(/\s+/g, ' ').slice(0, 80) : undefined
+    note
   }
 }
