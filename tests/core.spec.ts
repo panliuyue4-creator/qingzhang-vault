@@ -469,6 +469,29 @@ describe('微信 / 支付宝账单离线解析与短信智能识别', () => {
     expect(parsedOcr?.merchant).toBe('瑞幸咖啡')
     expect(parsedOcr?.category).toBe('餐饮美食')
     expect(parsedOcr?.type).toBe('expense')
+
+    // 模拟真实 iPhone 微信账单详情页 OCR（"-50.00" 无货币符号 + "支付时间 2026年12月30日" 噪声）
+    const wechatBillDetailOcr = [
+      '16:44',
+      '5G',
+      '76',
+      '全部账单',
+      '手机充值-中国移动',
+      '-50.00',
+      '当前状态 支付成功',
+      '支付时间 2026年12月30日 09:53:51',
+      '商品 50元手机话费-15925840782',
+      '商户全称 财付通支付科技有限公司',
+      '支付方式 农业银行储蓄卡(0674)',
+      '交易单号 4500000629202612304248340474'
+    ].join('\n')
+    const parsedDetail = parseQuickText(wechatBillDetailOcr, demo.debts)
+    expect(parsedDetail?.amount).toBe(50)
+    expect(parsedDetail?.merchant).toBe('手机充值-中国移动')
+    expect(parsedDetail?.category).toBe('通讯订阅')
+    expect(parsedDetail?.platform).toBe('农业银行')
+    expect(parsedDetail?.date).toBe('2026-12-30')
+    expect(parsedDetail?.type).toBe('expense')
   })
 })
 

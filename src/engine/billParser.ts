@@ -531,35 +531,71 @@ export function parseQuickText(
     .map((l) => l.trim())
     .filter(Boolean)
 
-  // 清洗手机状态栏噪声（如顶部 13:25、5G、86%、电量数字）后再提取金额
+  // 1. 优先识别微信/支付宝账单详情页或支付成功页的独立大号金额行（如 "-50.00"、"+128.50"、"￥18.90"）
+  let amount = 0
+  let amountLineIndex = -1
+  let signedDirection: 'income' | 'expense' | null = null
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const standalone = line.match(/^([+-])?\s*(?:¥|￥)?\s*([0-9,]+\.[0-9]{2})\s*元?$/i)
+    if (standalone?.[2]) {
+      const val = Number.parseFloat(standalone[2].replace(/,/g, ''))
+      if (val > 0) {
+        amount = val
+        amountLineIndex = i
+        if (standalone[1] === '+') signedDirection = 'income'
+        else if (standalone[1] === '-') signedDirection = 'expense'
+        break
+      }
+    }
+  }
+
+  // 清洗手机状态栏、日期时间、尾号括号与长订单号，彻底避免把 "支付时间 2026年12月30日" 里的 2026 误识为金额
   const filteredForAmount = lines
     .filter((l) => !/^(?:\d{1,2}:\d{2}|5G|4G|Wi-?Fi|\d{1,3}%?)$/i.test(l))
     .join(' ')
+    .replace(/20\d{2}\s*[-/年.]\s*\d{1,2}\s*[-/月.]\s*\d{1,2}日?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/g, ' ')
+    .replace(/\d{1,2}月\d{1,2}日(?:\s*\d{1,2}:\d{2}(?::\d{2})?)?/g, ' ')
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ')
+    .replace(/(?:尾号\s*\d{4}|[（(]\d{4}[)）])/g, ' ')
+    .replace(/\b\d{10,}\b/g, ' ')
 
-  // 匹配金额优先级：带货币符号 > 带消费/支付/收款关键词 > 带“元” > 带小数点的独立金额 > 兜底数字
-  const amountPatterns = [
-    /(?:人民币|RMB|¥|￥)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i,
-    /(?:消费|支出|扣款|支付|付款|转出|还款|入账|收入|到账|收到|已收钱|花了|还了|实付)\D{0,8}([0-9,]+(?:\.[0-9]{1,2})?)\s*元?/,
-    /([0-9,]+(?:\.[0-9]{1,2})?)\s*元/,
-    /\b([0-9,]+\.[0-9]{2})\b/,
-    /\b([0-9]+(?:\.[0-9]{1,2})?)\b/
-  ]
+  // 2. 若无独立金额行，按优先级匹配：货币符号 > 动账关键词（排除“支付时间/方式/成功/宝/科技”） > 带元 > 小数金额 > 兜底数字
+  if (amount <= 0) {
+    const amountPatterns = [
+      /(?:人民币|RMB|¥|￥)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i,
+      /(?:消费|支出|扣款|付款(?!方式|成功|时间)|支付(?!时间|方式|成功|宝|状态|科技|机构)|转出|还款|入账|收入|到账|收到|已收钱|花了|还了|实付)\D{0,6}([0-9,]+(?:\.[0-9]{1,2})?)\s*元?/,
+      /([0-9,]+(?:\.[0-9]{1,2})?)\s*元/,
+      /\b([0-9,]+\.[0-9]{2})\b/,
+      /\b([0-9]+(?:\.[0-9]{1,2})?)\b/
+    ]
 
-  let amount = 0
-  for (const p of amountPatterns) {
-    const m = filteredForAmount.match(p) || clean.match(p)
-    if (m?.[1]) {
-      amount = Number.parseFloat(m[1].replace(/,/g, ''))
-      if (amount > 0) break
+    for (const p of amountPatterns) {
+      const m = filteredForAmount.match(p)
+      if (m?.[1]) {
+        const val = Number.parseFloat(m[1].replace(/,/g, ''))
+        if (val > 0) {
+          amount = val
+          break
+        }
+      }
     }
   }
   if (amount <= 0) return null
 
   // 识别收支类型
-  let rawType: TransactionType = 'expense'
-  if (/工资|入账|到账|收入|转入|发薪|收到|已收钱|收款成功|存入零钱|退款|奖金/.test(clean)) {
-    rawType = 'income'
-  } else if (/还款|还信用卡|还花呗|还借呗|还白条|还金条|还房贷|还车贷|还微粒贷|还分付/.test(clean)) {
+  let rawType: TransactionType = signedDirection ?? 'expense'
+  if (signedDirection === null) {
+    if (/工资|入账|到账|收入|转入|发薪|收到|已收钱|收款成功|存入零钱|退款|奖金/.test(clean)) {
+      rawType = 'income'
+    } else if (/还款|还信用卡|还花呗|还借呗|还白条|还金条|还房贷|还车贷|还微粒贷|还分付/.test(clean)) {
+      rawType = 'debt_payment'
+    }
+  } else if (
+    signedDirection === 'expense' &&
+    /还款|还信用卡|还花呗|还借呗|还白条|还金条|还房贷|还车贷|还微粒贷|还分付/.test(clean)
+  ) {
     rawType = 'debt_payment'
   }
 
@@ -589,11 +625,31 @@ export function parseQuickText(
     }
   }
 
-  // 提取商户/摘要：优先识别 OCR 页面里的“收款方/商户”或“支付成功”紧邻行，再回退括号/清洗文本
+  // 提取商户/摘要：优先取账单详情/支付成功页大号金额正上方的一行，其次“收款方/商户/商品”，最后清洗回退
   let merchant = ''
-  const labeledMerchant = clean.match(/(?:收款方|交易对方|商户名称|商户)[:：\s]+([^\r\n]{2,24})/)
-  if (labeledMerchant?.[1]) {
-    merchant = labeledMerchant[1].trim()
+  const isUiNoiseLine = (s: string) =>
+    s.length < 2 ||
+    s.length > 26 ||
+    /^(?:\d{1,2}:\d{2}|5G|4G|Wi-?Fi|\d{1,3}%?)$/i.test(s) ||
+    /^[¥￥\d.,+\-\s元×xX]+$/.test(s) ||
+    /^(全部账单|账单详情|支付成功|付款成功|已收钱|转账成功|当前状态|完成|支付方式|付款方式|优惠|返回|更多|存入零钱|微信支付|支付宝)$/.test(
+      s
+    )
+
+  if (amountLineIndex > 0) {
+    for (let i = amountLineIndex - 1; i >= Math.max(0, amountLineIndex - 3); i--) {
+      if (!isUiNoiseLine(lines[i])) {
+        merchant = lines[i]
+        break
+      }
+    }
+  }
+
+  if (!merchant) {
+    const labeledMerchant = clean.match(/(?:收款方|交易对方|商户名称|商品)[:：\s]+([^\r\n]{2,24})/)
+    if (labeledMerchant?.[1]) {
+      merchant = labeledMerchant[1].trim()
+    }
   }
 
   if (!merchant && lines.length >= 2) {
@@ -601,12 +657,7 @@ export function parseQuickText(
     if (statusIdx >= 0) {
       for (let i = statusIdx + 1; i < Math.min(lines.length, statusIdx + 4); i++) {
         const cand = lines[i]
-        if (
-          cand.length >= 2 &&
-          cand.length <= 24 &&
-          !/^[¥￥\d.,+\-\s元]+$/.test(cand) &&
-          !/^(完成|支付方式|付款方式|优惠|账单详情|返回|更多|存入零钱)$/.test(cand)
-        ) {
+        if (!isUiNoiseLine(cand) && !/^(支付时间|交易时间|当前状态|商户全称|收单机构)/.test(cand)) {
           merchant = cand
           break
         }
@@ -616,7 +667,7 @@ export function parseQuickText(
 
   if (!merchant) {
     const bracketMatch = clean.match(/[（(]([^（）()]{2,24})[)）]/)
-    if (bracketMatch?.[1] && !/尾号|余额/.test(bracketMatch[1])) {
+    if (bracketMatch?.[1] && !/尾号|余额|\d{4}/.test(bracketMatch[1])) {
       merchant = bracketMatch[1].trim()
     } else {
       merchant = filteredForAmount
@@ -633,12 +684,17 @@ export function parseQuickText(
     merchant = rawType === 'income' ? '快速入账' : rawType === 'debt_payment' ? '债务还款' : '快速消费'
   }
 
-  // 识别日期（默认今天）
+  // 识别日期（支持完整年月日与月日，默认今天）
   let date = getTodayStr()
-  const mdMatch = clean.match(/(\d{1,2})月(\d{1,2})日/)
-  if (mdMatch) {
-    const year = new Date().getFullYear()
-    date = `${year}-${mdMatch[1].padStart(2, '0')}-${mdMatch[2].padStart(2, '0')}`
+  const ymdMatch = clean.match(/(20\d{2})\s*[-/年.]\s*(\d{1,2})\s*[-/月.]\s*(\d{1,2})日?/)
+  if (ymdMatch) {
+    date = `${ymdMatch[1]}-${ymdMatch[2].padStart(2, '0')}-${ymdMatch[3].padStart(2, '0')}`
+  } else {
+    const mdMatch = clean.match(/(\d{1,2})月(\d{1,2})日/)
+    if (mdMatch) {
+      const year = new Date().getFullYear()
+      date = `${year}-${mdMatch[1].padStart(2, '0')}-${mdMatch[2].padStart(2, '0')}`
+    }
   }
 
   const inferred = inferCategoryAndDebt(merchant, clean, rawType, debts)

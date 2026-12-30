@@ -200,8 +200,20 @@ async function handleRestore() {
 
           <form
             class="space-y-4"
+            autocomplete="on"
             @submit.prevent="restoreMode ? handleRestore() : store.vaultExists ? handleUnlock() : handleCreate()"
           >
+            <!-- 隐藏账号字段，让 iPhone 原生钥匙串与面容 ID 能自动识别并保存/填充主密码 -->
+            <input
+              type="text"
+              name="username"
+              autocomplete="username"
+              value="qingzhang-vault"
+              readonly
+              tabindex="-1"
+              aria-hidden="true"
+              class="sr-only"
+            />
             <div class="space-y-1.5">
               <label class="block text-xs font-medium text-slate-300">
                 {{ restoreMode ? '备份主密码' : '主密码' }}
